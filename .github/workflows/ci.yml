@@ -1,0 +1,37 @@
+name: CI Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    name: Build, Lint & Test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Install Dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck & Build
+        run: bun run build
+
+      - name: Run Test Suites
+        run: bun run test
+
+      - name: Verify No Secrets Committed
+        run: |
+          if grep -rn "eyJhbGciOi" --exclude=".env.example" --exclude-dir="node_modules" .; then
+            echo "Potential secret detected!"
+            exit 1
+          fi

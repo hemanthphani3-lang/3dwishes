@@ -1,0 +1,21 @@
+{
+  "name": "@experience-platform/multiplayer",
+  "version": "1.0.0",
+  "description": "Colyseus authoritative multiplayer room server",
+  "private": true,
+  "main": "./src/index.ts",
+  "scripts": {
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@experience-platform/multiplayer-protocol": "workspace:*",
+    "@experience-platform/shared-types": "workspace:*",
+    "@experience-platform/validation": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.7"
+  }
+}
