@@ -7,16 +7,25 @@ import {
   checkServerSupabaseHealth,
   createPublicServerSupabaseClient,
   createServiceRoleSupabaseClient,
+  createUserSupabaseClient,
   resolveServerSupabaseEnv,
   type ServerSupabaseHealth,
 } from './lib/supabase';
+import { createApiApp, type ApiAppDependencies } from './app';
+import { createAuthMiddleware, type AuthVariables, type TokenVerifier } from './middleware/auth';
 
 export {
   checkServerSupabaseHealth,
   createPublicServerSupabaseClient,
   createServiceRoleSupabaseClient,
+  createUserSupabaseClient,
   resolveServerSupabaseEnv,
+  createApiApp,
+  createAuthMiddleware,
   type ServerSupabaseHealth,
+  type ApiAppDependencies,
+  type AuthVariables,
+  type TokenVerifier,
 };
 
 export interface ApiResponse<T = unknown> {
@@ -59,6 +68,9 @@ export async function handleDetailedHealthCheck(): Promise<HealthCheckResponse> 
 
 export const API_ROUTES = {
   HEALTH: '/api/v1/health',
+  PROFILE: '/api/v1/profile',
+  TEMPLATES: '/api/v1/templates',
+  ACCOUNT: '/api/v1/account',
   EXPERIENCES_PUBLISH: '/api/v1/experiences/:id/publish',
   INVITATIONS_VALIDATE: '/api/v1/invitations/validate',
   LIVEKIT_TOKEN: '/api/v1/livekit/token',
@@ -67,7 +79,6 @@ export const API_ROUTES = {
 
 export function main() {
   const port = process.env.PORT || 4000;
-  // Node / Bun entry point
   return {
     port,
     routes: API_ROUTES,

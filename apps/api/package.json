@@ -3,8 +3,11 @@
   "version": "1.0.0",
   "description": "Application API for experience publishing, invitations, and secure tokens",
   "private": true,
+  "type": "module",
   "main": "./src/index.ts",
   "scripts": {
+    "dev": "bun --watch --env-file=../../.env.local src/server.ts",
+    "start": "bun src/server.ts",
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
@@ -13,7 +16,9 @@
     "@experience-platform/scene-schema": "workspace:*",
     "@experience-platform/shared-types": "workspace:*",
     "@experience-platform/validation": "workspace:*",
+    "@hono/node-server": "^2.1.11",
     "@supabase/supabase-js": "^2.119.2",
+    "hono": "^4.13.22",
     "zod": "^3.24.2"
   },
   "devDependencies": {

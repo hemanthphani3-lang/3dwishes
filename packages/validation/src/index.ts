@@ -6,6 +6,46 @@ import { z } from 'zod';
  */
 
 // User and Auth Validation
+export const APPROVED_AVATAR_OPTIONS = {
+  presets: [
+    { id: 'avatar-classic-curator', label: 'Museum Curator' },
+    { id: 'avatar-minimal-visitor', label: 'Modern Visitor' },
+    { id: 'avatar-botanical-stroller', label: 'Botanical Explorer' },
+  ],
+  hairStyles: [
+    { id: 'parted-classic', label: 'Classic Part' },
+    { id: 'neat-short', label: 'Neat Crop' },
+    { id: 'wavy-shoulder', label: 'Shoulder Waves' },
+    { id: 'curated-bun', label: 'Gallery Bun' },
+    { id: 'relaxed-waves', label: 'Relaxed Curls' },
+  ],
+  clothingPresets: [
+    { id: 'tweed-jacket', label: 'Tweed Jacket' },
+    { id: 'linen-cardigan', label: 'Linen Cardigan' },
+    { id: 'tailored-overcoat', label: 'Tailored Overcoat' },
+    { id: 'gallery-tunic', label: 'Gallery Tunic' },
+  ],
+  accessories: [
+    { id: 'spectacles-gold', label: 'Gold Spectacles' },
+    { id: 'satchel-leather', label: 'Leather Satchel' },
+    { id: 'museum-lanyard', label: 'Visitor Pass' },
+    { id: 'silk-scarf', label: 'Silk Scarf' },
+  ],
+  hairColors: ['#1A1816', '#2C2219', '#5D4037', '#8C6239', '#C8A97E', '#B0B0B0'],
+  clothingColors: ['#263D33', '#46372A', '#8E7761', '#333333', '#8C2D2D', '#D5C7B5'],
+  skinTones: ['#FCE4D4', '#F4D0B4', '#E4B382', '#D2A679', '#8D5524', '#523218'],
+} as const;
+
+export const DEFAULT_AVATAR_CONFIG = {
+  preset: 'avatar-classic-curator',
+  hairStyle: 'parted-classic',
+  hairColor: '#2C2219',
+  clothingPreset: 'tweed-jacket',
+  clothingColor: '#46372A',
+  skinTone: '#F4D0B4',
+  accessories: [] as string[],
+};
+
 export const AvatarConfigSchema = z.object({
   preset: z.string().min(1, 'Preset is required'),
   hairStyle: z.string().min(1, 'Hair style is required'),
@@ -16,20 +56,35 @@ export const AvatarConfigSchema = z.object({
   accessories: z.array(z.string()).default([]),
 });
 
+export const StrictAvatarConfigSchema = z.object({
+  preset: z.enum(['avatar-classic-curator', 'avatar-minimal-visitor', 'avatar-botanical-stroller']),
+  hairStyle: z.enum(['parted-classic', 'neat-short', 'wavy-shoulder', 'curated-bun', 'relaxed-waves']),
+  hairColor: z.enum(['#1A1816', '#2C2219', '#5D4037', '#8C6239', '#C8A97E', '#B0B0B0']),
+  clothingPreset: z.enum(['tweed-jacket', 'linen-cardigan', 'tailored-overcoat', 'gallery-tunic']),
+  clothingColor: z.enum(['#263D33', '#46372A', '#8E7761', '#333333', '#8C2D2D', '#D5C7B5']),
+  skinTone: z.enum(['#FCE4D4', '#F4D0B4', '#E4B382', '#D2A679', '#8D5524', '#523218']),
+  accessories: z
+    .array(z.enum(['spectacles-gold', 'satchel-leather', 'museum-lanyard', 'silk-scarf']))
+    .max(3, 'Maximum 3 accessories allowed')
+    .default([]),
+});
+
+export const PasswordSchema = z
+  .string()
+  .min(8, 'Password must be at least 8 characters')
+  .max(128, 'Password too long')
+  .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
+  .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
+  .regex(/[0-9]/, 'Password must contain at least one number');
+
 export const RegisterUserSchema = z.object({
   email: z.string().email('Invalid email address').max(255),
-  password: z
-    .string()
-    .min(8, 'Password must be at least 8 characters')
-    .max(128, 'Password too long')
-    .regex(/[A-Z]/, 'Password must contain at least one uppercase letter')
-    .regex(/[a-z]/, 'Password must contain at least one lowercase letter')
-    .regex(/[0-9]/, 'Password must contain at least one number'),
+  password: PasswordSchema,
   displayName: z
     .string()
+    .trim()
     .min(2, 'Display name must be at least 2 characters')
-    .max(30, 'Display name cannot exceed 30 characters')
-    .trim(),
+    .max(30, 'Display name cannot exceed 30 characters'),
 });
 
 export const LoginUserSchema = z.object({
@@ -37,14 +92,22 @@ export const LoginUserSchema = z.object({
   password: z.string().min(1, 'Password is required'),
 });
 
+export const ForgotPasswordSchema = z.object({
+  email: z.string().email('Invalid email address').max(255),
+});
+
+export const ResetPasswordSchema = z.object({
+  password: PasswordSchema,
+});
+
 export const UpdateProfileSchema = z.object({
   displayName: z
     .string()
+    .trim()
     .min(2, 'Display name must be at least 2 characters')
     .max(30, 'Display name cannot exceed 30 characters')
-    .trim()
     .optional(),
-  avatarConfig: AvatarConfigSchema.optional(),
+  avatarConfig: StrictAvatarConfigSchema.optional(),
 });
 
 // Experience Validation

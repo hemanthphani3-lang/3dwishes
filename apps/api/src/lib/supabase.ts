@@ -53,6 +53,28 @@ export function createPublicServerSupabaseClient(
   });
 }
 
+export function createUserSupabaseClient(
+  accessToken: string,
+  env?: ServerSupabaseEnv
+): SupabaseClient<Database> {
+  const resolved = env ?? resolveServerSupabaseEnv();
+  if (!resolved) {
+    throw new Error('Supabase server configuration is missing SUPABASE_URL or public API key.');
+  }
+
+  return createClient<Database>(resolved.url, resolved.publicKey, {
+    global: {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    },
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+    },
+  });
+}
+
 export function createServiceRoleSupabaseClient(
   env?: ServerSupabaseEnv
 ): SupabaseClient<Database> {

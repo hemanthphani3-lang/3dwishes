@@ -4,6 +4,10 @@ import {
   ValidateInvitationCodeSchema,
   AssetUploadMetadataSchema,
   AvatarConfigSchema,
+  StrictAvatarConfigSchema,
+  DEFAULT_AVATAR_CONFIG,
+  ForgotPasswordSchema,
+  ResetPasswordSchema,
 } from '../index';
 
 describe('Validation Schemas', () => {
@@ -64,5 +68,22 @@ describe('Validation Schemas', () => {
 
     const badColor = { ...validAvatar, hairColor: 'brown' };
     expect(AvatarConfigSchema.safeParse(badColor).success).toBe(false);
+  });
+
+  it('validates server-approved strict avatar configuration and rejects arbitrary presets', () => {
+    expect(StrictAvatarConfigSchema.safeParse(DEFAULT_AVATAR_CONFIG).success).toBe(true);
+
+    const unapproved = {
+      ...DEFAULT_AVATAR_CONFIG,
+      preset: 'custom-glb-hack',
+    };
+    expect(StrictAvatarConfigSchema.safeParse(unapproved).success).toBe(false);
+  });
+
+  it('validates forgot and reset password schemas', () => {
+    expect(ForgotPasswordSchema.safeParse({ email: 'user@example.com' }).success).toBe(true);
+    expect(ForgotPasswordSchema.safeParse({ email: 'not-an-email' }).success).toBe(false);
+    expect(ResetPasswordSchema.safeParse({ password: 'NewPassword1' }).success).toBe(true);
+    expect(ResetPasswordSchema.safeParse({ password: 'short' }).success).toBe(false);
   });
 });
