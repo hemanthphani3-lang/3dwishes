@@ -10,6 +10,7 @@ import { ProfileOnboardingPage } from './pages/ProfileOnboardingPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { TemplatesPage } from './pages/TemplatesPage';
 import { ProfileSettingsPage } from './pages/ProfileSettingsPage';
+import { EngineSandboxPage } from './pages/EngineSandboxPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
 export function AppRoutes() {
@@ -55,6 +56,14 @@ export function AppRoutes() {
         element={
           <ProtectedRoute>
             <ProfileSettingsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/engine-sandbox"
+        element={
+          <ProtectedRoute>
+            <EngineSandboxPage />
           </ProtectedRoute>
         }
       />

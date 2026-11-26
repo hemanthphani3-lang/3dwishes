@@ -47,7 +47,14 @@ export function DashboardPage() {
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              to="/engine-sandbox"
+              className={getButtonClassName({ variant: 'secondary' })}
+            >
+              <Compass className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>3D Engine Sandbox</span>
+            </Link>
             <Link to="/templates" className={getButtonClassName()}>
               <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Browse Templates</span>

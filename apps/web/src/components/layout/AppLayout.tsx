@@ -1,12 +1,13 @@
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { Compass, LayoutDashboard, Layers, User, LogOut, Menu, X } from 'lucide-react';
+import { Box, Compass, LayoutDashboard, Layers, User, LogOut, Menu, X } from 'lucide-react';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { Button } from '../ui';
 
 const navLinks = [
   { to: '/dashboard', label: 'My Experiences', icon: LayoutDashboard },
   { to: '/templates', label: 'Templates', icon: Layers },
+  { to: '/engine-sandbox', label: '3D Sandbox', icon: Box },
   { to: '/profile', label: 'Profile & Avatar', icon: User },
 ];
 
