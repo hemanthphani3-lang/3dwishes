@@ -13,6 +13,7 @@
     "@experience-platform/scene-schema": "workspace:*",
     "@experience-platform/shared-types": "workspace:*",
     "@experience-platform/validation": "workspace:*",
+    "@supabase/supabase-js": "^2.119.2",
     "zod": "^3.24.2"
   },
   "devDependencies": {

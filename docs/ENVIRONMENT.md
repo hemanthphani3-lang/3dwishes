@@ -5,7 +5,11 @@ This document details all environment variables across applications in the monor
 | Variable | Target App | Sensitivity | Description |
 |---|---|---|---|
 | `VITE_SUPABASE_URL` | `apps/web` | Public | URL of Supabase project |
-| `VITE_SUPABASE_ANON_KEY` | `apps/web` | Public | Public anonymous key for client auth & subscriptions |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | `apps/web` | Public | Modern Supabase publishable key (`sb_publishable_...`) for client auth & RLS-scoped queries |
+| `VITE_SUPABASE_ANON_KEY` | `apps/web` | Public | Legacy JWT anonymous key for client auth & subscriptions |
+| `SUPABASE_URL` | `apps/api`, `apps/multiplayer` | Public | Server-side URL of Supabase project |
+| `SUPABASE_PUBLISHABLE_KEY` | `apps/api` | Public | Server-side publishable key for non-privileged verification |
+| `SUPABASE_ANON_KEY` | `apps/api` | Public | Server-side anon JWT key for user-scoped calls |
 | `SUPABASE_SERVICE_ROLE_KEY` | `apps/api` | Secret (Server Only) | Master service role key for atomic publishing & migrations |
 | `SUPABASE_STORAGE_BUCKET_ASSETS` | `apps/api` | Internal | Storage bucket for uploaded media |
 | `PORT` | `apps/api` | Internal | HTTP port for API (default 4000) |

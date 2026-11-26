@@ -16,6 +16,7 @@
     "@experience-platform/scene-schema": "workspace:*",
     "@experience-platform/shared-types": "workspace:*",
     "@experience-platform/validation": "workspace:*",
+    "@supabase/supabase-js": "^2.119.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },

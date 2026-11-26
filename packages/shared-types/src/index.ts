@@ -3,6 +3,8 @@
  * Source of truth: Master PRD & Engineering Specification v1.0
  */
 
+export type { Database, Json } from './database';
+
 // User and Profile
 export type UserRole = 'admin' | 'creator' | 'visitor';
 

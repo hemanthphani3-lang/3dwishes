@@ -31,7 +31,7 @@ jobs:
 
       - name: Verify No Secrets Committed
         run: |
-          if grep -rn "eyJhbGciOi" --exclude=".env.example" --exclude-dir="node_modules" .; then
+          if git grep -nE "eyJhbGciOi|sb_secret_" -- ':!.env.example' ':!.github/workflows/ci.yml'; then
             echo "Potential secret detected!"
             exit 1
           fi

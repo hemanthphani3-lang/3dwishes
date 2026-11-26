@@ -3,6 +3,22 @@
  * Owns publishing, invitations, secure tokens, and storage signatures.
  */
 
+import {
+  checkServerSupabaseHealth,
+  createPublicServerSupabaseClient,
+  createServiceRoleSupabaseClient,
+  resolveServerSupabaseEnv,
+  type ServerSupabaseHealth,
+} from './lib/supabase';
+
+export {
+  checkServerSupabaseHealth,
+  createPublicServerSupabaseClient,
+  createServiceRoleSupabaseClient,
+  resolveServerSupabaseEnv,
+  type ServerSupabaseHealth,
+};
+
 export interface ApiResponse<T = unknown> {
   success: boolean;
   data?: T;
@@ -18,6 +34,7 @@ export interface HealthCheckResponse {
   service: string;
   version: string;
   timestamp: string;
+  supabase?: ServerSupabaseHealth;
 }
 
 export function handleHealthCheck(): HealthCheckResponse {
@@ -26,6 +43,17 @@ export function handleHealthCheck(): HealthCheckResponse {
     service: 'experience-platform-api',
     version: '1.0.0',
     timestamp: new Date().toISOString(),
+  };
+}
+
+export async function handleDetailedHealthCheck(): Promise<HealthCheckResponse> {
+  const supabase = await checkServerSupabaseHealth();
+  return {
+    status: supabase.configured && !supabase.reachable ? 'degraded' : 'ok',
+    service: 'experience-platform-api',
+    version: '1.0.0',
+    timestamp: new Date().toISOString(),
+    supabase,
   };
 }
 

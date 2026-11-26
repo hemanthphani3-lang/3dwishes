@@ -1,4 +1,32 @@
+import { useEffect, useState } from 'react';
+import {
+  checkSupabaseConnection,
+  type SupabaseConnectionStatus,
+} from './lib/supabase';
+
 export function App() {
+  const [dbStatus, setDbStatus] = useState<SupabaseConnectionStatus | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void checkSupabaseConnection().then((status) => {
+      if (active) {
+        setDbStatus(status);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const badgeLabel = !dbStatus
+    ? 'Supabase: Checking...'
+    : !dbStatus.configured
+      ? 'Supabase: Not Configured'
+      : dbStatus.connected
+        ? `Supabase: Connected (${dbStatus.authVersion ?? 'online'})`
+        : `Supabase: Unreachable (${dbStatus.error ?? 'error'})`;
+
   return (
     <div className="min-h-screen bg-ivory-100 flex flex-col justify-between p-8">
       <header className="max-w-5xl mx-auto w-full flex items-center justify-between border-b border-ivory-300 pb-6">
@@ -11,6 +39,9 @@ export function App() {
           </p>
         </div>
         <div className="flex items-center gap-3">
+          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-ivory-200 text-charcoal-800 border border-ivory-300">
+            {badgeLabel}
+          </span>
           <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-ivory-200 text-charcoal-800 border border-ivory-300">
             M0 Technical Baseline
           </span>
