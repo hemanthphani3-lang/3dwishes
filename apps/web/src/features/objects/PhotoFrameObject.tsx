@@ -5,17 +5,13 @@ import { RigidBody } from '@react-three/rapier';
 import type { SceneObject, PhotoFrameContent } from '@experience-platform/scene-schema';
 import { useStudioStore } from '../studio/useStudioStore';
 
+import { localAssetPreviewCache } from './assetPreviewCache';
+
 export interface PhotoFrameObjectProps {
   object: SceneObject;
   selected?: boolean;
   onClick?: () => void;
 }
-
-/**
- * In-memory preview cache to provide instantaneous zero-latency image loading
- * and resilience against pending server uploads or browser refreshes.
- */
-export const localAssetPreviewCache = new Map<string, string>();
 
 /**
  * Creates an archival placeholder texture when asset is loading or missing

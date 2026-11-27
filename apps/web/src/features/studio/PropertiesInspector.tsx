@@ -31,7 +31,7 @@ import type {
 } from '@experience-platform/scene-schema';
 import { useStudioStore } from './useStudioStore';
 import { useAuthStore } from '../../stores/useAuthStore';
-import { localAssetPreviewCache } from '../objects/PhotoFrameObject';
+import { localAssetPreviewCache } from '../objects/assetPreviewCache';
 
 const FRAME_COLOR_PRESETS = [
   { label: 'Walnut', value: '#3D352E' },
