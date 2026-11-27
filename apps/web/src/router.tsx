@@ -11,6 +11,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { TemplatesPage } from './pages/TemplatesPage';
 import { ProfileSettingsPage } from './pages/ProfileSettingsPage';
 import { EngineSandboxPage } from './pages/EngineSandboxPage';
+import { CreatorStudioPage } from './pages/CreatorStudioPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
 export function AppRoutes() {
@@ -64,6 +65,14 @@ export function AppRoutes() {
         element={
           <ProtectedRoute>
             <EngineSandboxPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/studio/:experienceId"
+        element={
+          <ProtectedRoute>
+            <CreatorStudioPage />
           </ProtectedRoute>
         }
       />

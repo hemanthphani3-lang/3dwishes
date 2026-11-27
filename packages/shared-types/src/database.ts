@@ -98,6 +98,7 @@ export interface Database {
           description: string | null;
           status: 'draft' | 'published' | 'archived' | 'deleted';
           current_version_id: string | null;
+          draft_scene: Json | null;
           max_visitors: number;
           voice_enabled: boolean;
           created_at: string;
@@ -112,6 +113,7 @@ export interface Database {
           description?: string | null;
           status?: 'draft' | 'published' | 'archived' | 'deleted';
           current_version_id?: string | null;
+          draft_scene?: Json | null;
           max_visitors?: number;
           voice_enabled?: boolean;
           created_at?: string;
@@ -126,6 +128,7 @@ export interface Database {
           description?: string | null;
           status?: 'draft' | 'published' | 'archived' | 'deleted';
           current_version_id?: string | null;
+          draft_scene?: Json | null;
           max_visitors?: number;
           voice_enabled?: boolean;
           created_at?: string;

@@ -59,6 +59,7 @@ export interface Experience {
   description: string | null;
   status: ExperienceStatus;
   currentVersionId: string | null;
+  draftScene?: Record<string, unknown> | null;
   maxVisitors: number;
   voiceEnabled: boolean;
   createdAt: string;

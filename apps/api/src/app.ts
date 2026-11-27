@@ -15,6 +15,8 @@ import {
   type AuthVariables,
   type TokenVerifier,
 } from './middleware/auth';
+import { experienceRoutes } from './routes/experiences';
+import { assetRoutes } from './routes/assets';
 
 export interface ApiAppDependencies {
   verifyToken?: TokenVerifier;
@@ -209,6 +211,12 @@ export function createApiApp(deps: ApiAppDependencies = {}) {
 
     return c.json({ success: true, data: { deletedUserId: user.id } });
   });
+
+  // Mount Experience Draft & Asset routes (Protected by requireAuth)
+  app.use('/api/v1/experiences', requireAuth);
+  app.use('/api/v1/experiences/*', requireAuth);
+  app.route('/api/v1/experiences', experienceRoutes);
+  app.route('/api/v1/experiences', assetRoutes);
 
   return app;
 }

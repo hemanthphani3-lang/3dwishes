@@ -157,9 +157,14 @@ export function DashboardPage() {
                   </div>
                 </CardContent>
 
-                <CardFooter className="text-xs text-charcoal-500">
+                <CardFooter className="text-xs text-charcoal-500 flex items-center justify-between">
                   <span>Updated {new Date(exp.updatedAt).toLocaleDateString()}</span>
-                  <Badge variant="default">Studio Ready in M4</Badge>
+                  <Link
+                    to={`/studio/${exp.id}`}
+                    className={getButtonClassName({ size: 'sm', variant: 'primary' })}
+                  >
+                    Open Studio
+                  </Link>
                 </CardFooter>
               </Card>
             ))}
