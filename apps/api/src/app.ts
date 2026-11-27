@@ -220,7 +220,7 @@ export function createApiApp(deps: ApiAppDependencies = {}) {
   // Protected Experience, Asset & Invitation routes
   app.use('/api/v1/experiences', requireAuth);
   app.use('/api/v1/experiences/*', async (c, next) => {
-    if (c.req.path.endsWith('/public')) {
+    if (c.req.path.endsWith('/public') || c.req.path.endsWith('/raw') || c.req.path.includes('/assets/') && c.req.path.endsWith('/raw')) {
       return next();
     }
     return requireAuth(c, next);

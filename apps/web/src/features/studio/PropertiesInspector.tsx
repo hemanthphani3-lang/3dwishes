@@ -19,6 +19,7 @@ import {
   Check,
   Loader2,
   AlertCircle,
+  Music,
 } from 'lucide-react';
 import type {
   PhotoFrameContent,
@@ -167,6 +168,10 @@ export function PropertiesInspector() {
     targetMediaType: 'image' | 'video' | 'audio'
   ): Promise<{ assetId: string; publicUrl: string; storagePath: string } | null> => {
     if (!experienceId || !session?.access_token) {
+      if (experienceId === 'demo' || !session?.access_token) {
+        // In demo mode or offline, file is already in dataUrl preview
+        return null;
+      }
       setUploadErrorMessage('Authentication session required to save to database.');
       return null;
     }
@@ -288,48 +293,73 @@ export function PropertiesInspector() {
 
     const isVideo = file.type.startsWith('video');
     const mediaType: 'video' | 'image' = isVideo ? 'video' : 'image';
-    const localUrl = URL.createObjectURL(file);
+    const fallbackCaption = (selectedObject.content as any).caption || file.name.replace(/\.[^/.]+$/, '');
 
-    // Optimistic local preview
-    updateObjectContent(selectedObject.id, {
-      assetId: file.name,
-      assetUrl: localUrl,
-      mediaType,
-      caption: (selectedObject.content as any).caption || file.name.replace(/\.[^/.]+$/, ''),
-    });
-
-    const result = await uploadAssetFile(file, file.name, file.type, mediaType);
-    if (result && selectedObject) {
-      // Update object with real persistent storage URL and mark unsaved to trigger DB draft save
+    // 1. Read as Data URL for instantaneous 3D display & offline resilience
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const dataUrl = reader.result as string;
       updateObjectContent(selectedObject.id, {
-        assetId: result.assetId,
-        assetUrl: result.publicUrl,
+        assetId: file.name,
+        assetUrl: dataUrl,
+        imageUrl: dataUrl,
         mediaType,
+        caption: fallbackCaption,
       });
       useStudioStore.getState().setSaveStatus('unsaved');
-    }
+
+      // 2. Upload file to server & database
+      const result = await uploadAssetFile(file, file.name, file.type, mediaType);
+      if (result && selectedObject) {
+        // Update object with real persistent storage URL and mark unsaved to trigger DB draft save
+        updateObjectContent(selectedObject.id, {
+          assetId: result.assetId,
+          assetUrl: result.publicUrl,
+          imageUrl: result.publicUrl,
+          mediaType,
+          caption: fallbackCaption,
+        });
+        useStudioStore.getState().setSaveStatus('unsaved');
+      }
+    };
+    reader.readAsDataURL(file);
+
+    // Reset input so same file can be re-selected if desired
+    e.target.value = '';
   };
 
-  // Upload Audio/Voice Recording from user's device
+  // Upload Audio/Voice Recording from user's device (for both audio-player and photo-frame)
   const handleAudioFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !selectedObject) return;
 
-    const localUrl = URL.createObjectURL(file);
-    updateObjectContent(selectedObject.id, {
-      audioAssetId: file.name,
-      audioUrl: localUrl,
-      label: (selectedObject.content as any).label || file.name.replace(/\.[^/.]+$/, ''),
-    });
+    const label = (selectedObject.content as any).label || (selectedObject.content as any).audioLabel || file.name.replace(/\.[^/.]+$/, '');
 
-    const result = await uploadAssetFile(file, file.name, file.type, 'audio');
-    if (result && selectedObject) {
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const dataUrl = reader.result as string;
       updateObjectContent(selectedObject.id, {
-        audioAssetId: result.assetId,
-        audioUrl: result.publicUrl,
+        audioAssetId: file.name,
+        audioUrl: dataUrl,
+        label,
+        audioLabel: label,
       });
       useStudioStore.getState().setSaveStatus('unsaved');
-    }
+
+      const result = await uploadAssetFile(file, file.name, file.type, 'audio');
+      if (result && selectedObject) {
+        updateObjectContent(selectedObject.id, {
+          audioAssetId: result.assetId,
+          audioUrl: result.publicUrl,
+          label,
+          audioLabel: label,
+        });
+        useStudioStore.getState().setSaveStatus('unsaved');
+      }
+    };
+    reader.readAsDataURL(file);
+
+    e.target.value = '';
   };
 
   // Start live voice recording via microphone
@@ -348,28 +378,37 @@ export function PropertiesInspector() {
 
       mediaRecorder.onstop = async () => {
         const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
-        const localAudioUrl = URL.createObjectURL(audioBlob);
         const voiceFileName = `voice-note-${Date.now()}.webm`;
+        const label = (selectedObject?.content as any)?.label || (selectedObject?.content as any)?.audioLabel || 'Personal Voice Note';
 
-        if (selectedObject) {
-          updateObjectContent(selectedObject.id, {
-            audioAssetId: voiceFileName,
-            audioUrl: localAudioUrl,
-            label: (selectedObject.content as any).label || 'Recorded Voice Note',
-          });
-        }
+        const reader = new FileReader();
+        reader.onload = async () => {
+          const dataUrl = reader.result as string;
+          if (selectedObject) {
+            updateObjectContent(selectedObject.id, {
+              audioAssetId: voiceFileName,
+              audioUrl: dataUrl,
+              label,
+              audioLabel: label,
+            });
+            useStudioStore.getState().setSaveStatus('unsaved');
+          }
+
+          // Upload recorded audio directly to server & database
+          const voiceFile = new File([audioBlob], voiceFileName, { type: 'audio/webm' });
+          const result = await uploadAssetFile(voiceFile, voiceFileName, 'audio/webm', 'audio');
+          if (result && selectedObject) {
+            updateObjectContent(selectedObject.id, {
+              audioAssetId: result.assetId,
+              audioUrl: result.publicUrl,
+              label,
+              audioLabel: label,
+            });
+            useStudioStore.getState().setSaveStatus('unsaved');
+          }
+        };
+        reader.readAsDataURL(audioBlob);
         stream.getTracks().forEach((track) => track.stop());
-
-        // Upload recorded audio directly to server & database
-        const voiceFile = new File([audioBlob], voiceFileName, { type: 'audio/webm' });
-        const result = await uploadAssetFile(voiceFile, voiceFileName, 'audio/webm', 'audio');
-        if (result && selectedObject) {
-          updateObjectContent(selectedObject.id, {
-            audioAssetId: result.assetId,
-            audioUrl: result.publicUrl,
-          });
-          useStudioStore.getState().setSaveStatus('unsaved');
-        }
       };
 
       mediaRecorder.start();
@@ -419,6 +458,9 @@ export function PropertiesInspector() {
           assetUrl?: string;
           imageUrl?: string;
           mediaType?: 'image' | 'video';
+          audioUrl?: string;
+          audioAssetId?: string;
+          audioLabel?: string;
         };
         const imageAssets = assets.filter(
           (a) =>
@@ -440,6 +482,15 @@ export function PropertiesInspector() {
               ref={photoInputRef}
               onChange={handlePhotoFileUpload}
               accept="image/*,video/*"
+              className="hidden"
+            />
+
+            {/* Hidden Audio File Input for Photo Frame */}
+            <input
+              type="file"
+              ref={audioInputRef}
+              onChange={handleAudioFileUpload}
+              accept="audio/*"
               className="hidden"
             />
 
@@ -659,6 +710,113 @@ export function PropertiesInspector() {
                 <p className="text-[11px] text-neutral-500 italic mt-1.5 flex items-center gap-1">
                   <span>💡</span> Adding a description will automatically place an exhibit reading stand in front of this photo in 3D.
                 </p>
+              )}
+            </div>
+
+            {/* Voice Note / Audio Memoir with Auto Antique Music Recorder */}
+            <div className="pt-2 border-t border-ivory-200">
+              <label className="block text-xs font-semibold text-neutral-700 mb-1">
+                Voice Note / Audio Memoir
+              </label>
+
+              {content.audioUrl ? (
+                <div className="p-3 bg-amber-50/70 border border-amber-200/90 rounded-xl space-y-2.5 shadow-2xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-neutral-800 flex items-center gap-1.5">
+                      <Music className="w-4 h-4 text-amber-700" />
+                      {content.audioLabel || 'Voice Note Attached'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updateObjectContent(selectedObject.id, {
+                          audioUrl: '',
+                          audioAssetId: '',
+                          audioLabel: '',
+                        });
+                        useStudioStore.getState().setSaveStatus('unsaved');
+                      }}
+                      className="text-xs text-neutral-400 hover:text-red-600 transition-colors"
+                      title="Remove voice note"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Play / Pause Preview in Inspector */}
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => toggleAudioPreview(content.audioUrl)}
+                      className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+                        audioPreviewPlaying
+                          ? 'bg-amber-600 text-white shadow-xs'
+                          : 'bg-white border border-amber-300 text-amber-900 hover:bg-amber-100/50'
+                      }`}
+                    >
+                      {audioPreviewPlaying ? (
+                        <>
+                          <Square className="w-3.5 h-3.5 fill-current" />
+                          Pause Voice Note
+                        </>
+                      ) : (
+                        <>
+                          <Play className="w-3.5 h-3.5 fill-current" />
+                          Play Voice Note
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => audioInputRef.current?.click()}
+                      className="py-2 px-3 bg-white border border-ivory-300 hover:border-amber-400 rounded-lg text-xs font-medium text-neutral-700"
+                    >
+                      Replace
+                    </button>
+                  </div>
+
+                  {/* Dynamic Antique Gramophone Active Notice */}
+                  <div className="p-2 bg-white/80 border border-amber-200/80 rounded-lg text-[11px] text-amber-950 flex items-start gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-600 mt-0.5 flex-shrink-0" />
+                    <div>
+                      <span className="font-semibold block">Antique Music Recorder Placed!</span>
+                      <span>An antique brass gramophone has appeared on a pedestal beside this photo in 3D. Visitors can click it to play your voice note!</span>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {/* Record or Upload Controls */}
+                  <div className="grid grid-cols-2 gap-2">
+                    {/* Live Voice Recording Button */}
+                    <button
+                      type="button"
+                      onClick={isRecording ? stopVoiceRecording : startVoiceRecording}
+                      className={`py-2.5 px-3 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                        isRecording
+                          ? 'bg-red-500 border-red-600 text-white shadow-md animate-pulse'
+                          : 'bg-white border-ivory-300 hover:border-terracotta-500 hover:bg-ivory-50 text-neutral-800'
+                      }`}
+                    >
+                      <Mic className={`w-3.5 h-3.5 ${isRecording ? 'text-white' : 'text-red-600'}`} />
+                      {isRecording ? `Stop (${recordingSeconds}s)` : 'Record Voice'}
+                    </button>
+
+                    {/* Upload Audio File Button */}
+                    <button
+                      type="button"
+                      onClick={() => audioInputRef.current?.click()}
+                      className="py-2.5 px-3 rounded-xl border border-ivory-300 hover:border-terracotta-500 hover:bg-ivory-50 bg-white text-xs font-semibold text-neutral-800 flex items-center justify-center gap-2 transition-all cursor-pointer"
+                    >
+                      <Upload className="w-3.5 h-3.5 text-terracotta-600" />
+                      Upload Audio
+                    </button>
+                  </div>
+
+                  <p className="text-[11px] text-neutral-500 italic flex items-center gap-1">
+                    <span>💡</span> Adding a voice note will automatically place an antique music recorder beside this photo frame in the 3D museum.
+                  </p>
+                </div>
               )}
             </div>
           </div>

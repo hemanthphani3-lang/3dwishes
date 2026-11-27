@@ -1,7 +1,9 @@
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo, useState, useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { useFrame } from '@react-three/fiber';
 import { RigidBody } from '@react-three/rapier';
 import type { SceneObject, PhotoFrameContent } from '@experience-platform/scene-schema';
+import { useStudioStore } from '../studio/useStudioStore';
 
 export interface PhotoFrameObjectProps {
   object: SceneObject;
@@ -140,12 +142,75 @@ export function PhotoFrameObject({ object, selected, onClick }: PhotoFrameObject
     assetUrl?: string;
     imageUrl?: string;
     mediaType?: 'image' | 'video';
+    audioUrl?: string;
+    audioAssetId?: string;
+    audioLabel?: string;
   };
 
   const ratio = Math.max(0.2, content.aspectRatio || 1);
   const frameColor = content.frameColor || '#3D352E';
 
   const [mediaTexture, setMediaTexture] = useState<THREE.Texture | null>(null);
+  const [isAudioPlaying, setIsAudioPlaying] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const vinylRef = useRef<THREE.Group>(null);
+  const toneArmRef = useRef<THREE.Group>(null);
+  const acousticPulseRef = useRef<THREE.Group>(null);
+
+  // Audio playback for attached voice note
+  useEffect(() => {
+    if (content.audioUrl && isAudioPlaying) {
+      if (!audioRef.current || audioRef.current.src !== content.audioUrl) {
+        audioRef.current = new Audio(content.audioUrl);
+        audioRef.current.onended = () => setIsAudioPlaying(false);
+      }
+      audioRef.current.play().catch(() => {});
+    } else {
+      if (audioRef.current) {
+        audioRef.current.pause();
+      }
+    }
+
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause();
+      }
+    };
+  }, [isAudioPlaying, content.audioUrl]);
+
+  // Clean up audio element on unmount
+  useEffect(() => {
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+    };
+  }, []);
+
+  // Frame animation for spinning vinyl and tonearm
+  useFrame((_, delta) => {
+    if (vinylRef.current && isAudioPlaying) {
+      vinylRef.current.rotation.y += delta * 3.2;
+    }
+    if (toneArmRef.current) {
+      const targetRotation = isAudioPlaying ? -Math.PI / 6 : 0;
+      toneArmRef.current.rotation.y = THREE.MathUtils.lerp(
+        toneArmRef.current.rotation.y,
+        targetRotation,
+        0.08
+      );
+    }
+    if (acousticPulseRef.current) {
+      if (isAudioPlaying) {
+        const pulse = (Date.now() % 1200) / 1200;
+        acousticPulseRef.current.scale.setScalar(1 + pulse * 0.4);
+        acousticPulseRef.current.visible = true;
+      } else {
+        acousticPulseRef.current.visible = false;
+      }
+    }
+  });
 
   // Compute dimensions preserving aspect ratio
   const { photoWidth, photoHeight, totalWidth, totalHeight } = useMemo(() => {
@@ -178,11 +243,24 @@ export function PhotoFrameObject({ object, selected, onClick }: PhotoFrameObject
     return createPlacardTexture(content.caption || '', content.description);
   }, [content.caption, content.description]);
 
-  // Load real user photo or video texture if URL is provided
-  const targetMediaUrl = content.assetUrl || content.imageUrl;
+  // Resolve targetMediaUrl from direct content or from asset store lookup
+  const storeAssets = useStudioStore((s) => s.assets);
+  const matchingAsset = useMemo(() => {
+    if (!content.assetId || content.assetId === 'placeholder-photo') return null;
+    return storeAssets.find((a) => a.id === content.assetId);
+  }, [content.assetId, storeAssets]);
+
+  const targetMediaUrl =
+    content.assetUrl ||
+    content.imageUrl ||
+    matchingAsset?.publicUrl ||
+    (matchingAsset?.storagePath ? `/api/v1/experiences/${matchingAsset.experienceId}/assets/${matchingAsset.id}/raw` : undefined);
+
   const isVideo =
     content.mediaType === 'video' ||
-    (targetMediaUrl && /\.(mp4|webm|mov)(\?.*)?$/i.test(targetMediaUrl));
+    matchingAsset?.assetType === 'video' ||
+    matchingAsset?.mimeType?.startsWith('video') ||
+    Boolean(targetMediaUrl && /\.(mp4|webm|mov)(\?.*)?$/i.test(targetMediaUrl));
 
   useEffect(() => {
     if (!targetMediaUrl) {
@@ -193,7 +271,9 @@ export function PhotoFrameObject({ object, selected, onClick }: PhotoFrameObject
     if (isVideo) {
       const video = document.createElement('video');
       video.src = targetMediaUrl;
-      video.crossOrigin = 'anonymous';
+      if (targetMediaUrl.startsWith('http') && !targetMediaUrl.includes(window.location.host)) {
+        video.crossOrigin = 'anonymous';
+      }
       video.loop = true;
       video.muted = true;
       video.playsInline = true;
@@ -202,6 +282,7 @@ export function PhotoFrameObject({ object, selected, onClick }: PhotoFrameObject
 
       const vt = new THREE.VideoTexture(video);
       vt.colorSpace = THREE.SRGBColorSpace;
+      vt.needsUpdate = true;
       setMediaTexture(vt);
 
       return () => {
@@ -211,23 +292,46 @@ export function PhotoFrameObject({ object, selected, onClick }: PhotoFrameObject
       };
     } else {
       let isCancelled = false;
-      const loader = new THREE.TextureLoader();
-      loader.crossOrigin = 'anonymous';
-      loader.load(
-        targetMediaUrl,
-        (tex) => {
-          if (isCancelled) {
-            tex.dispose();
-            return;
-          }
-          tex.colorSpace = THREE.SRGBColorSpace;
-          setMediaTexture(tex);
-        },
-        undefined,
-        () => {
-          if (!isCancelled) setMediaTexture(null);
+
+      // Use HTML Image element for universal compatibility with data: URLs, blob: URLs, and remote URLs
+      const img = new Image();
+      if (targetMediaUrl.startsWith('http') && !targetMediaUrl.includes(window.location.host)) {
+        img.crossOrigin = 'anonymous';
+      }
+
+      img.onload = () => {
+        if (isCancelled) return;
+        const tex = new THREE.Texture(img);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.needsUpdate = true;
+        setMediaTexture(tex);
+      };
+
+      img.onerror = () => {
+        if (isCancelled) return;
+        const loader = new THREE.TextureLoader();
+        if (targetMediaUrl.startsWith('http') && !targetMediaUrl.includes(window.location.host)) {
+          loader.crossOrigin = 'anonymous';
         }
-      );
+        loader.load(
+          targetMediaUrl,
+          (tex) => {
+            if (isCancelled) {
+              tex.dispose();
+              return;
+            }
+            tex.colorSpace = THREE.SRGBColorSpace;
+            tex.needsUpdate = true;
+            setMediaTexture(tex);
+          },
+          undefined,
+          () => {
+            if (!isCancelled) setMediaTexture(null);
+          }
+        );
+      };
+
+      img.src = targetMediaUrl;
 
       return () => {
         isCancelled = true;
@@ -277,6 +381,7 @@ export function PhotoFrameObject({ object, selected, onClick }: PhotoFrameObject
         <mesh position={[0, 0, 0.046]}>
           <planeGeometry args={[photoWidth, photoHeight]} />
           <meshStandardMaterial
+            key={mediaTexture?.uuid || targetMediaUrl || 'placeholder'}
             map={mediaTexture || placeholderTexture}
             roughness={0.35}
             metalness={0.05}
@@ -341,6 +446,139 @@ export function PhotoFrameObject({ object, selected, onClick }: PhotoFrameObject
                 <meshStandardMaterial map={placardTexture} roughness={0.4} metalness={0.05} />
               </mesh>
             </group>
+          </group>
+        )}
+
+        {/* AUTO ANTIQUE MUSIC RECORDER PEDESTAL */}
+        {/* Automatically appears beside the photo frame when an audio recording or voice note is attached */}
+        {content.audioUrl && (
+          <group
+            position={[-photoWidth / 2 - 0.55, -position[1], 0.35]}
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsAudioPlaying(!isAudioPlaying);
+            }}
+          >
+            {/* Antique Carved Wooden Side Pedestal */}
+            <mesh position={[0, 0.35, 0]} castShadow receiveShadow>
+              <cylinderGeometry args={[0.22, 0.25, 0.7, 24]} />
+              <meshStandardMaterial color="#3D2314" roughness={0.6} />
+            </mesh>
+            <mesh position={[0, 0.71, 0]}>
+              <cylinderGeometry args={[0.26, 0.22, 0.03, 24]} />
+              <meshStandardMaterial color="#2B180C" roughness={0.65} />
+            </mesh>
+
+            {/* Gramophone Mahogany Cabinet Box */}
+            <mesh position={[0, 0.81, 0]} castShadow>
+              <boxGeometry args={[0.32, 0.16, 0.32]} />
+              <meshStandardMaterial color="#4A2810" roughness={0.55} />
+            </mesh>
+            {/* Brass Corner Brackets */}
+            {[
+              [-0.15, 0.81, 0.15],
+              [0.15, 0.81, 0.15],
+              [-0.15, 0.81, -0.15],
+              [0.15, 0.81, -0.15],
+            ].map((pt, i) => (
+              <mesh key={i} position={pt as [number, number, number]}>
+                <boxGeometry args={[0.02, 0.03, 0.02]} />
+                <meshStandardMaterial color="#C8A97E" metalness={0.9} roughness={0.25} />
+              </mesh>
+            ))}
+
+            {/* Brass Winding Hand Crank */}
+            <group position={[0.17, 0.81, 0]}>
+              <mesh rotation={[0, 0, Math.PI / 2]}>
+                <cylinderGeometry args={[0.008, 0.008, 0.04, 8]} />
+                <meshStandardMaterial color="#C8A97E" metalness={0.9} roughness={0.25} />
+              </mesh>
+              <mesh position={[0.02, 0.03, 0]}>
+                <boxGeometry args={[0.006, 0.06, 0.008]} />
+                <meshStandardMaterial color="#C8A97E" metalness={0.9} roughness={0.25} />
+              </mesh>
+              <mesh position={[0.02, 0.06, 0]}>
+                <sphereGeometry args={[0.012, 8, 8]} />
+                <meshStandardMaterial color="#2C1B0E" roughness={0.7} />
+              </mesh>
+            </group>
+
+            {/* Turntable Platter Deck */}
+            <mesh position={[0, 0.895, 0]}>
+              <cylinderGeometry args={[0.13, 0.13, 0.01, 24]} />
+              <meshStandardMaterial color="#C8A97E" metalness={0.8} roughness={0.3} />
+            </mesh>
+
+            {/* Spinning Shellac 78-RPM Record */}
+            <group ref={vinylRef} position={[0, 0.902, 0]}>
+              <mesh>
+                <cylinderGeometry args={[0.12, 0.12, 0.005, 24]} />
+                <meshStandardMaterial color="#111111" roughness={0.2} metalness={0.35} />
+              </mesh>
+              <mesh position={[0, 0.003, 0]}>
+                <cylinderGeometry args={[0.04, 0.04, 0.002, 16]} />
+                <meshStandardMaterial color="#D4B07B" roughness={0.6} />
+              </mesh>
+            </group>
+
+            {/* Swiveling Tone Arm */}
+            <group ref={toneArmRef} position={[0.09, 0.9, 0.08]}>
+              <mesh>
+                <cylinderGeometry args={[0.01, 0.012, 0.018, 12]} />
+                <meshStandardMaterial color="#C8A97E" metalness={0.9} roughness={0.2} />
+              </mesh>
+              <mesh position={[-0.05, 0.018, -0.05]} rotation={[0, -Math.PI / 4, 0]}>
+                <boxGeometry args={[0.11, 0.007, 0.007]} />
+                <meshStandardMaterial color="#C8A97E" metalness={0.9} roughness={0.2} />
+              </mesh>
+              <mesh position={[-0.09, 0.012, -0.09]}>
+                <cylinderGeometry args={[0.012, 0.012, 0.01, 12]} />
+                <meshStandardMaterial color="#E2D0AF" metalness={0.95} roughness={0.15} />
+              </mesh>
+            </group>
+
+            {/* Flared Acoustic Brass Horn */}
+            <group position={[-0.08, 0.96, -0.06]} rotation={[0.2, 0.35, -0.1]}>
+              <mesh position={[0, 0.06, 0]}>
+                <cylinderGeometry args={[0.016, 0.012, 0.12, 12]} />
+                <meshStandardMaterial color="#C8A97E" metalness={0.85} roughness={0.25} />
+              </mesh>
+              <mesh position={[0, 0.16, 0]}>
+                <coneGeometry args={[0.13, 0.18, 24, 1, true]} />
+                <meshStandardMaterial
+                  color="#D4AF37"
+                  metalness={0.9}
+                  roughness={0.2}
+                  side={THREE.DoubleSide}
+                />
+              </mesh>
+              {/* Sound Emission Pulse Ring when playing */}
+              <group ref={acousticPulseRef} position={[0, 0.25, 0]}>
+                <mesh rotation={[-Math.PI / 2, 0, 0]}>
+                  <ringGeometry args={[0.09, 0.13, 24]} />
+                  <meshBasicMaterial
+                    color="#FBBF24"
+                    transparent
+                    opacity={0.6}
+                    side={THREE.DoubleSide}
+                  />
+                </mesh>
+              </group>
+            </group>
+
+            {/* Glowing Status Indicator & Playback Plaque */}
+            <mesh position={[0, 0.77, 0.165]}>
+              <boxGeometry args={[0.16, 0.04, 0.005]} />
+              <meshStandardMaterial color="#C8A97E" metalness={0.9} roughness={0.25} />
+            </mesh>
+            <mesh position={[0, 0.83, 0.165]}>
+              <sphereGeometry args={[0.012, 12, 12]} />
+              <meshStandardMaterial
+                color={isAudioPlaying ? '#22C55E' : '#EAB308'}
+                emissive={isAudioPlaying ? '#22C55E' : '#A16207'}
+                emissiveIntensity={isAudioPlaying ? 1.0 : 0.25}
+              />
+            </mesh>
           </group>
         )}
 
