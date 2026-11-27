@@ -295,7 +295,7 @@ export function CreatorStudioPage() {
               Back to Dashboard
             </Button>
             <Button
-              variant="outline"
+              variant="secondary"
               onClick={() => {
                 setLoadError(null);
                 initStudio(experienceId || 'offline-draft', 'Memory Museum Studio', defaultMemoryMuseumScene);

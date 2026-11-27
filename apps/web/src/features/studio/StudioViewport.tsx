@@ -19,9 +19,14 @@ interface StudioSceneContentProps {
 }
 
 /**
- * Smooth keyboard navigation (WASD/Arrows) for Studio Camera mode
+ * Smooth keyboard navigation (WASD/Arrows) for Studio Camera mode.
+ * Synchronizes OrbitControls target with camera translation so camera angle remains constant.
  */
-function StudioKeyboardNavigation() {
+function StudioKeyboardNavigation({
+  controlsRef,
+}: {
+  controlsRef: React.RefObject<any>;
+}) {
   const isPreviewMode = useStudioStore((s) => s.isPreviewMode);
   const isDraggingGizmo = useStudioStore((s) => s.isDraggingGizmo);
   const { camera } = useThree();
@@ -39,13 +44,23 @@ function StudioKeyboardNavigation() {
     forward.y = 0;
     if (forward.lengthSq() > 0.001) {
       forward.normalize();
+    } else {
+      forward.set(0, 0, -1);
     }
 
     const right = new THREE.Vector3();
     right.crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
 
-    camera.position.addScaledVector(forward, moveY * speed);
-    camera.position.addScaledVector(right, moveX * speed);
+    const moveDelta = new THREE.Vector3();
+    moveDelta.addScaledVector(forward, moveY * speed);
+    moveDelta.addScaledVector(right, moveX * speed);
+
+    camera.position.add(moveDelta);
+
+    const controls = controlsRef.current;
+    if (controls?.target) {
+      controls.target.add(moveDelta);
+    }
   });
 
   return null;
@@ -57,6 +72,7 @@ function StudioSceneContent({ onDeselect }: StudioSceneContentProps) {
   const selectObject = useStudioStore((s) => s.selectObject);
   const isDraggingGizmo = useStudioStore((s) => s.isDraggingGizmo);
   const isPreviewMode = useStudioStore((s) => s.isPreviewMode);
+  const orbitControlsRef = useRef<any>(null);
 
   if (!scene) return null;
 
@@ -97,11 +113,12 @@ function StudioSceneContent({ onDeselect }: StudioSceneContentProps) {
       </Physics>
 
       {/* Keyboard WASD mover for Studio Camera */}
-      {!isPreviewMode && <StudioKeyboardNavigation />}
+      {!isPreviewMode && <StudioKeyboardNavigation controlsRef={orbitControlsRef} />}
 
       {/* Orbit Controls in Studio Mode */}
       {!isPreviewMode && (
         <OrbitControls
+          ref={orbitControlsRef}
           makeDefault
           enabled={!isDraggingGizmo}
           dampingFactor={0.08}
