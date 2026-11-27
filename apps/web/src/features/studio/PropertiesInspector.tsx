@@ -1,6 +1,23 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { Trash2, Copy, X, Sliders, Image, Type, Volume2, Sparkles, Box } from 'lucide-react';
+import {
+  Trash2,
+  Copy,
+  X,
+  Sliders,
+  Image,
+  Type,
+  Volume2,
+  Sparkles,
+  Box,
+  Upload,
+  Mic,
+  Play,
+  Pause,
+  Film,
+  Square,
+  Check,
+} from 'lucide-react';
 import type {
   PhotoFrameContent,
   TextPlaqueContent,
@@ -10,6 +27,7 @@ import type {
   MemoryWallContent,
 } from '@experience-platform/scene-schema';
 import { useStudioStore } from './useStudioStore';
+import { useAuthStore } from '../../stores/useAuthStore';
 
 const FRAME_COLOR_PRESETS = [
   { label: 'Walnut', value: '#3D352E' },
@@ -28,6 +46,20 @@ export function PropertiesInspector() {
   const deleteObject = useStudioStore((s) => s.deleteObject);
   const duplicateObject = useStudioStore((s) => s.duplicateObject);
   const assets = useStudioStore((s) => s.assets);
+  const addAsset = useStudioStore((s) => s.addAsset);
+  const experienceId = useStudioStore((s) => s.experienceId);
+  const session = useAuthStore((s) => s.session);
+
+  const photoInputRef = useRef<HTMLInputElement>(null);
+  const audioInputRef = useRef<HTMLInputElement>(null);
+  const audioPreviewRef = useRef<HTMLAudioElement | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const recordTimerRef = useRef<number | null>(null);
+
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [audioPreviewPlaying, setAudioPreviewPlaying] = useState(false);
 
   const selectedObject = scene?.objects.find((o) => o.id === selectedObjectId);
 
@@ -122,39 +154,313 @@ export function PropertiesInspector() {
     updateObjectTransform(selectedObject.id, { scale: newScale }, true);
   };
 
+  // Upload Photo or Video from user's device
+  const handlePhotoFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !selectedObject) return;
+
+    const isVideo = file.type.startsWith('video');
+    const mediaType = isVideo ? 'video' : 'image';
+    const localUrl = URL.createObjectURL(file);
+
+    updateObjectContent(selectedObject.id, {
+      assetId: file.name,
+      assetUrl: localUrl,
+      mediaType,
+      caption: (selectedObject.content as any).caption || file.name.replace(/\.[^/.]+$/, ''),
+    });
+
+    if (session?.access_token && experienceId) {
+      try {
+        const tokenRes = await fetch(`/api/v1/experiences/${experienceId}/assets/upload-token`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({
+            filename: file.name,
+            fileSize: file.size,
+            mimeType: file.type,
+          }),
+        });
+        const tokenJson = await tokenRes.json().catch(() => null);
+        if (tokenRes.ok && tokenJson?.success && tokenJson.data.signedUrl) {
+          await fetch(tokenJson.data.signedUrl, {
+            method: 'PUT',
+            headers: { 'Content-Type': file.type },
+            body: file,
+          });
+          await fetch(`/api/v1/experiences/${experienceId}/assets/${tokenJson.data.assetId}/confirm`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${session.access_token}` },
+          });
+          addAsset({
+            id: tokenJson.data.assetId,
+            experienceId,
+            ownerId: session.user.id,
+            assetType: isVideo ? 'video' : 'image',
+            storagePath: tokenJson.data.storagePath,
+            mimeType: file.type,
+            fileSize: file.size,
+            metadata: { originalFilename: file.name },
+            processingStatus: 'ready',
+            createdAt: new Date().toISOString(),
+          });
+        }
+      } catch (err) {
+        console.warn('Background upload skipped or offline:', err);
+      }
+    }
+  };
+
+  // Upload Audio/Voice Recording from user's device
+  const handleAudioFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !selectedObject) return;
+
+    const localUrl = URL.createObjectURL(file);
+    updateObjectContent(selectedObject.id, {
+      audioAssetId: file.name,
+      audioUrl: localUrl,
+      label: (selectedObject.content as any).label || file.name.replace(/\.[^/.]+$/, ''),
+    });
+
+    if (session?.access_token && experienceId) {
+      try {
+        const tokenRes = await fetch(`/api/v1/experiences/${experienceId}/assets/upload-token`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${session.access_token}`,
+          },
+          body: JSON.stringify({
+            filename: file.name,
+            fileSize: file.size,
+            mimeType: file.type,
+          }),
+        });
+        const tokenJson = await tokenRes.json().catch(() => null);
+        if (tokenRes.ok && tokenJson?.success && tokenJson.data.signedUrl) {
+          await fetch(tokenJson.data.signedUrl, {
+            method: 'PUT',
+            headers: { 'Content-Type': file.type },
+            body: file,
+          });
+          await fetch(`/api/v1/experiences/${experienceId}/assets/${tokenJson.data.assetId}/confirm`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${session.access_token}` },
+          });
+          addAsset({
+            id: tokenJson.data.assetId,
+            experienceId,
+            ownerId: session.user.id,
+            assetType: 'audio',
+            storagePath: tokenJson.data.storagePath,
+            mimeType: file.type,
+            fileSize: file.size,
+            metadata: { originalFilename: file.name },
+            processingStatus: 'ready',
+            createdAt: new Date().toISOString(),
+          });
+        }
+      } catch (err) {
+        console.warn('Background audio upload skipped or offline:', err);
+      }
+    }
+  };
+
+  // Start live voice recording via microphone
+  const startVoiceRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      audioChunksRef.current = [];
+      const mediaRecorder = new MediaRecorder(stream);
+      mediaRecorderRef.current = mediaRecorder;
+
+      mediaRecorder.ondataavailable = (event) => {
+        if (event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+
+      mediaRecorder.onstop = () => {
+        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+        const localAudioUrl = URL.createObjectURL(audioBlob);
+        if (selectedObject) {
+          updateObjectContent(selectedObject.id, {
+            audioAssetId: 'recorded-voice-note.webm',
+            audioUrl: localAudioUrl,
+            label: (selectedObject.content as any).label || 'Recorded Voice Note',
+          });
+        }
+        stream.getTracks().forEach((track) => track.stop());
+      };
+
+      mediaRecorder.start();
+      setIsRecording(true);
+      setRecordingSeconds(0);
+      recordTimerRef.current = window.setInterval(() => {
+        setRecordingSeconds((sec) => sec + 1);
+      }, 1000);
+    } catch {
+      alert('Microphone access is required to record a voice note.');
+    }
+  };
+
+  // Stop live voice recording
+  const stopVoiceRecording = () => {
+    if (mediaRecorderRef.current && isRecording) {
+      mediaRecorderRef.current.stop();
+      setIsRecording(false);
+      if (recordTimerRef.current) {
+        clearInterval(recordTimerRef.current);
+        recordTimerRef.current = null;
+      }
+    }
+  };
+
+  // Toggle audio test preview in inspector
+  const toggleAudioPreview = (url?: string) => {
+    if (!url) return;
+    if (audioPreviewPlaying) {
+      if (audioPreviewRef.current) {
+        audioPreviewRef.current.pause();
+      }
+      setAudioPreviewPlaying(false);
+    } else {
+      if (!audioPreviewRef.current || audioPreviewRef.current.src !== url) {
+        audioPreviewRef.current = new Audio(url);
+        audioPreviewRef.current.onended = () => setAudioPreviewPlaying(false);
+      }
+      audioPreviewRef.current.play().then(() => setAudioPreviewPlaying(true)).catch(() => {});
+    }
+  };
+
   const renderContentEditor = () => {
     switch (selectedObject.type) {
       case 'photo-frame': {
-        const content = selectedObject.content as unknown as PhotoFrameContent;
+        const content = selectedObject.content as unknown as PhotoFrameContent & {
+          assetUrl?: string;
+          imageUrl?: string;
+          mediaType?: 'image' | 'video';
+        };
         const imageAssets = assets.filter((a) => a.assetType === 'image');
+        const mediaUrl = content.assetUrl || content.imageUrl;
+        const isVideo =
+          content.mediaType === 'video' ||
+          (mediaUrl && /\.(mp4|webm|mov)(\?.*)?$/i.test(mediaUrl));
 
         return (
           <div className="space-y-4">
+            {/* Hidden Photo/Video File Input */}
+            <input
+              type="file"
+              ref={photoInputRef}
+              onChange={handlePhotoFileUpload}
+              accept="image/*,video/*"
+              className="hidden"
+            />
+
+            {/* Media Upload / Selected Media Preview */}
             <div>
               <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                Archival Photo Asset
+                Archival Photo or Video
               </label>
-              {imageAssets.length > 0 ? (
-                <select
-                  value={content.assetId}
-                  onChange={(e) => updateObjectContent(selectedObject.id, { assetId: e.target.value })}
-                  className="w-full text-xs p-2 bg-white border border-ivory-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-terracotta-500"
-                >
-                  <option value="placeholder-photo">Placeholder Archival Cameo</option>
-                  {imageAssets.map((asset) => (
-                    <option key={asset.id} value={asset.id}>
-                      {asset.metadata.originalFilename || asset.id}
-                    </option>
-                  ))}
-                </select>
+
+              {mediaUrl ? (
+                <div className="p-3 bg-white rounded-xl border border-ivory-300 shadow-2xs space-y-2.5">
+                  <div className="relative aspect-video rounded-lg bg-neutral-900 overflow-hidden flex items-center justify-center">
+                    {isVideo ? (
+                      <video
+                        src={mediaUrl}
+                        controls
+                        className="w-full h-full object-contain"
+                      />
+                    ) : (
+                      <img
+                        src={mediaUrl}
+                        alt={content.caption || 'Photo'}
+                        className="w-full h-full object-cover"
+                      />
+                    )}
+                    <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase bg-black/75 text-white flex items-center gap-1 backdrop-blur-xs">
+                      {isVideo ? <Film className="w-3 h-3 text-amber-400" /> : <Image className="w-3 h-3 text-terracotta-400" />}
+                      {isVideo ? 'Video' : 'Photo'}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => photoInputRef.current?.click()}
+                      className="text-xs font-semibold text-terracotta-700 hover:text-terracotta-800 flex items-center gap-1"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      Change Media
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateObjectContent(selectedObject.id, {
+                          assetUrl: '',
+                          imageUrl: '',
+                          assetId: 'placeholder-photo',
+                          mediaType: 'image',
+                        })
+                      }
+                      className="text-xs font-medium text-neutral-500 hover:text-red-600 flex items-center gap-1"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      Remove
+                    </button>
+                  </div>
+                </div>
               ) : (
-                <input
-                  type="text"
-                  placeholder="Asset ID or image URL"
-                  value={content.assetId}
-                  onChange={(e) => updateObjectContent(selectedObject.id, { assetId: e.target.value })}
-                  className="w-full text-xs p-2 bg-white border border-ivory-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-terracotta-500"
-                />
+                <button
+                  type="button"
+                  onClick={() => photoInputRef.current?.click()}
+                  className="w-full py-5 px-4 border-2 border-dashed border-ivory-300 hover:border-terracotta-500 rounded-xl bg-ivory-100/60 hover:bg-white flex flex-col items-center justify-center gap-2 text-center transition-all cursor-pointer group"
+                >
+                  <div className="w-10 h-10 rounded-full bg-terracotta-100 group-hover:bg-terracotta-200 text-terracotta-700 flex items-center justify-center transition-colors">
+                    <Upload className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <span className="text-xs font-bold text-neutral-800 block">
+                      Choose Photo or Video from Device
+                    </span>
+                    <span className="text-[11px] text-neutral-500">
+                      Supports JPG, PNG, WEBP, GIF, MP4, WEBM
+                    </span>
+                  </div>
+                </button>
+              )}
+
+              {/* Or Select from Project Library */}
+              {imageAssets.length > 0 && (
+                <div className="mt-2.5">
+                  <label className="block text-[11px] text-neutral-500 mb-1">
+                    Or select from existing project assets:
+                  </label>
+                  <select
+                    value={content.assetId}
+                    onChange={(e) => {
+                      const selected = imageAssets.find((a) => a.id === e.target.value);
+                      updateObjectContent(selectedObject.id, {
+                        assetId: e.target.value,
+                        assetUrl: selected?.storagePath || '',
+                      });
+                    }}
+                    className="w-full text-xs p-2 bg-white border border-ivory-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-terracotta-500"
+                  >
+                    <option value="placeholder-photo">Placeholder Archival Cameo</option>
+                    {imageAssets.map((asset) => (
+                      <option key={asset.id} value={asset.id}>
+                        {asset.metadata.originalFilename || asset.id}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               )}
             </div>
 
@@ -197,7 +503,7 @@ export function PropertiesInspector() {
               >
                 <option value="1">1:1 (Square)</option>
                 <option value="1.333">4:3 (Classic Landscape)</option>
-                <option value="1.777">16:9 (Panoramic)</option>
+                <option value="1.777">16:9 (Panoramic / Widescreen)</option>
                 <option value="0.75">3:4 (Portrait)</option>
               </select>
             </div>
@@ -211,14 +517,15 @@ export function PropertiesInspector() {
                 maxLength={120}
                 value={content.caption}
                 onChange={(e) => updateObjectContent(selectedObject.id, { caption: e.target.value })}
-                className="w-full text-xs p-2 bg-white border border-ivory-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-terracotta-500"
+                className="w-full text-xs p-2 bg-white border border-ivory-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-terracotta-500 font-medium"
                 placeholder="Title or year (e.g. Summer in Tuscany, 1998)"
               />
             </div>
 
+            {/* Historical / Personal Story with Auto Description Stand Notice */}
             <div>
               <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                Historical / Personal Story
+                Historical / Personal Story (Description)
               </label>
               <textarea
                 rows={3}
@@ -227,9 +534,26 @@ export function PropertiesInspector() {
                 onChange={(e) =>
                   updateObjectContent(selectedObject.id, { description: e.target.value })
                 }
-                className="w-full text-xs p-2 bg-white border border-ivory-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-terracotta-500"
-                placeholder="Walkers will read this narrative when inspecting the photograph..."
+                className="w-full text-xs p-2.5 bg-white border border-ivory-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-terracotta-500 font-serif leading-relaxed"
+                placeholder="Write the background story or reflection here..."
               />
+
+              {/* Dynamic Auto Stand Status Indicator */}
+              {content.description && content.description.trim().length > 0 ? (
+                <div className="mt-2 p-2.5 bg-amber-50 border border-amber-200/80 rounded-xl text-xs text-amber-900 flex items-start gap-2 shadow-2xs animate-fade-in">
+                  <Sparkles className="w-4 h-4 text-amber-600 mt-0.5 flex-shrink-0" />
+                  <div>
+                    <span className="font-semibold block text-[12px]">Museum Description Stand Active</span>
+                    <span className="text-[11px] text-amber-800">
+                      An elegant bronze & brass museum stanchion displaying this narrative is now standing in front of your photograph in the 3D gallery!
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-[11px] text-neutral-500 italic mt-1.5 flex items-center gap-1">
+                  <span>💡</span> Adding a description will automatically place an exhibit reading stand in front of this photo in 3D.
+                </p>
+              )}
             </div>
           </div>
         );
@@ -332,56 +656,180 @@ export function PropertiesInspector() {
       }
 
       case 'audio-player': {
-        const content = selectedObject.content as unknown as AudioPlayerContent;
+        const content = selectedObject.content as unknown as AudioPlayerContent & {
+          audioUrl?: string;
+        };
         const audioAssets = assets.filter((a) => a.assetType === 'audio');
 
         return (
           <div className="space-y-4">
+            {/* Hidden Audio File Input */}
+            <input
+              type="file"
+              ref={audioInputRef}
+              onChange={handleAudioFileUpload}
+              accept="audio/*"
+              className="hidden"
+            />
+
             <div>
               <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                Speaker Label
+                Voice Recording / Audio Track Title
               </label>
               <input
                 type="text"
                 value={content.label || ''}
                 onChange={(e) => updateObjectContent(selectedObject.id, { label: e.target.value })}
-                className="w-full text-xs p-2 bg-white border border-ivory-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-terracotta-500"
+                className="w-full text-xs p-2 bg-white border border-ivory-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-terracotta-500 font-medium"
+                placeholder="e.g. Story of 1968, Grandmother's Voice"
               />
             </div>
 
+            {/* Audio Source Controls: Upload File or Live Record */}
             <div>
               <label className="block text-xs font-semibold text-neutral-700 mb-1">
-                Sound Track Asset
+                Audio Source
               </label>
-              {audioAssets.length > 0 ? (
-                <select
-                  value={content.audioAssetId || ''}
-                  onChange={(e) =>
-                    updateObjectContent(selectedObject.id, { audioAssetId: e.target.value })
-                  }
-                  className="w-full text-xs p-2 bg-white border border-ivory-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-terracotta-500"
-                >
-                  <option value="">Select an uploaded audio track...</option>
-                  {audioAssets.map((asset) => (
-                    <option key={asset.id} value={asset.id}>
-                      {asset.metadata.originalFilename || asset.id}
-                    </option>
-                  ))}
-                </select>
+
+              {content.audioUrl ? (
+                <div className="p-3 bg-white rounded-xl border border-ivory-300 shadow-2xs space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded-lg bg-terracotta-100 text-terracotta-700 flex items-center justify-center">
+                        <Volume2 className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <span className="text-xs font-bold text-neutral-800 block truncate max-w-[180px]">
+                          {content.label || 'Attached Audio'}
+                        </span>
+                        <span className="text-[10px] text-emerald-600 font-semibold flex items-center gap-1">
+                          <Check className="w-3 h-3" /> Voice Note Attached
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Preview Play/Pause Button */}
+                    <button
+                      type="button"
+                      onClick={() => toggleAudioPreview(content.audioUrl)}
+                      className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-terracotta-600 hover:bg-terracotta-700 text-white flex items-center gap-1.5 transition-colors shadow-2xs"
+                    >
+                      {audioPreviewPlaying ? (
+                        <>
+                          <Pause className="w-3.5 h-3.5" /> Pause
+                        </>
+                      ) : (
+                        <>
+                          <Play className="w-3.5 h-3.5" /> Play
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-ivory-100 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => audioInputRef.current?.click()}
+                      className="text-neutral-600 hover:text-neutral-900 font-medium text-[11px]"
+                    >
+                      Replace File
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateObjectContent(selectedObject.id, {
+                          audioUrl: '',
+                          audioAssetId: 'placeholder-audio',
+                        })
+                      }
+                      className="text-red-600 hover:text-red-700 font-medium text-[11px]"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
               ) : (
-                <input
-                  type="text"
-                  placeholder="Audio Asset ID or sound URL"
-                  value={content.audioAssetId || ''}
-                  onChange={(e) =>
-                    updateObjectContent(selectedObject.id, { audioAssetId: e.target.value })
-                  }
-                  className="w-full text-xs p-2 bg-white border border-ivory-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-terracotta-500"
-                />
+                <div className="space-y-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    {/* Upload File Button */}
+                    <button
+                      type="button"
+                      onClick={() => audioInputRef.current?.click()}
+                      className="p-3 border border-ivory-300 hover:border-terracotta-500 rounded-xl bg-ivory-100/60 hover:bg-white flex flex-col items-center justify-center gap-1.5 text-center transition-all cursor-pointer"
+                    >
+                      <Upload className="w-4 h-4 text-terracotta-600" />
+                      <span className="text-xs font-semibold text-neutral-800">Upload Audio</span>
+                      <span className="text-[10px] text-neutral-500">MP3, WAV, M4A, OGG</span>
+                    </button>
+
+                    {/* Record Voice Note Button */}
+                    {isRecording ? (
+                      <button
+                        type="button"
+                        onClick={stopVoiceRecording}
+                        className="p-3 border-2 border-red-500 rounded-xl bg-red-50 hover:bg-red-100 flex flex-col items-center justify-center gap-1.5 text-center transition-all cursor-pointer animate-pulse"
+                      >
+                        <Square className="w-4 h-4 text-red-600 fill-current" />
+                        <span className="text-xs font-bold text-red-700">Stop Recording</span>
+                        <span className="text-[10px] text-red-600 font-mono">
+                          0:{recordingSeconds.toString().padStart(2, '0')}
+                        </span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void startVoiceRecording()}
+                        className="p-3 border border-ivory-300 hover:border-red-400 rounded-xl bg-ivory-100/60 hover:bg-white flex flex-col items-center justify-center gap-1.5 text-center transition-all cursor-pointer"
+                      >
+                        <Mic className="w-4 h-4 text-red-600" />
+                        <span className="text-xs font-semibold text-neutral-800">Record Voice</span>
+                        <span className="text-[10px] text-neutral-500">Via Microphone</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Or Select from Project Library */}
+              {audioAssets.length > 0 && (
+                <div className="mt-2.5">
+                  <label className="block text-[11px] text-neutral-500 mb-1">
+                    Or select from existing project sound assets:
+                  </label>
+                  <select
+                    value={content.audioAssetId || ''}
+                    onChange={(e) => {
+                      const selected = audioAssets.find((a) => a.id === e.target.value);
+                      updateObjectContent(selectedObject.id, {
+                        audioAssetId: e.target.value,
+                        audioUrl: selected?.storagePath || '',
+                      });
+                    }}
+                    className="w-full text-xs p-2 bg-white border border-ivory-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-terracotta-500"
+                  >
+                    <option value="">Select an uploaded audio track...</option>
+                    {audioAssets.map((asset) => (
+                      <option key={asset.id} value={asset.id}>
+                        {asset.metadata.originalFilename || asset.id}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               )}
             </div>
 
-            <div className="flex items-center gap-2">
+            {/* Antique Music Recorder Visual Note */}
+            <div className="p-3 bg-ivory-100/80 border border-ivory-200 rounded-xl text-xs text-neutral-700 flex items-start gap-2.5">
+              <Volume2 className="w-4 h-4 text-terracotta-700 mt-0.5 flex-shrink-0" />
+              <div>
+                <span className="font-semibold block text-neutral-900">Antique Music Recorder Station</span>
+                <span className="text-[11px] text-neutral-600 leading-relaxed">
+                  Represented by a vintage mahogany & brass gramophone recorder in the 3D gallery. Clicking the antique phonograph in 3D will play this voice recording!
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 pt-1">
               <input
                 type="checkbox"
                 id="audio-autoplay"
@@ -392,7 +840,7 @@ export function PropertiesInspector() {
                 className="rounded border-ivory-300 text-terracotta-600 focus:ring-terracotta-500"
               />
               <label htmlFor="audio-autoplay" className="text-xs font-medium text-neutral-700">
-                Play automatically on approach
+                Play automatically on visitor approach
               </label>
             </div>
 
@@ -524,7 +972,9 @@ export function PropertiesInspector() {
           </div>
           <div>
             <h2 className="text-sm font-bold text-neutral-900 capitalize">
-              {selectedObject.type.replace('-', ' ')}
+              {selectedObject.type === 'audio-player'
+                ? 'Antique Music Recorder'
+                : selectedObject.type.replace('-', ' ')}
             </h2>
             <p className="text-[10px] text-neutral-600 font-mono">{selectedObject.id}</p>
           </div>

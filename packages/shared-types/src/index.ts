@@ -77,7 +77,7 @@ export interface ExperienceVersion {
 }
 
 // Experience Assets
-export type AssetType = 'image' | 'audio';
+export type AssetType = 'image' | 'audio' | 'video';
 export type ProcessingStatus = 'pending' | 'processing' | 'ready' | 'failed';
 
 export interface ExperienceAsset {

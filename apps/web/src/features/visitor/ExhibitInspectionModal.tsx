@@ -1,3 +1,4 @@
+import { useState, useRef, useEffect } from 'react';
 import {
   X,
   Image as ImageIcon,
@@ -6,6 +7,10 @@ import {
   Sparkles,
   Info,
   Calendar,
+  Play,
+  Pause,
+  Disc,
+  Film,
 } from 'lucide-react';
 import type { SceneObject } from '@experience-platform/scene-schema';
 
@@ -15,9 +20,60 @@ interface ExhibitInspectionModalProps {
 }
 
 export function ExhibitInspectionModal({ object, onClose }: ExhibitInspectionModalProps) {
+  const [isPlayingAudio, setIsPlayingAudio] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause();
+      }
+    };
+  }, []);
+
   if (!object) return null;
 
   const content = object.content as Record<string, any>;
+  const mediaUrl = content.assetUrl || content.imageUrl;
+  const isVideo =
+    content.mediaType === 'video' ||
+    (typeof mediaUrl === 'string' &&
+      (mediaUrl.includes('data:video') ||
+        mediaUrl.endsWith('.mp4') ||
+        mediaUrl.endsWith('.webm') ||
+        mediaUrl.endsWith('.mov')));
+
+  const toggleAudio = () => {
+    if (!audioRef.current && content.audioUrl) {
+      audioRef.current = new Audio(content.audioUrl);
+      audioRef.current.onended = () => setIsPlayingAudio(false);
+    }
+
+    if (audioRef.current) {
+      if (isPlayingAudio) {
+        audioRef.current.pause();
+        setIsPlayingAudio(false);
+      } else {
+        audioRef.current.play().catch(() => {});
+        setIsPlayingAudio(true);
+      }
+    } else {
+      // Fallback synthesizer chime if no audioUrl
+      const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(440, ctx.currentTime);
+      gain.gain.setValueAtTime(0.2, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 1.2);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 1.2);
+      setIsPlayingAudio(true);
+      setTimeout(() => setIsPlayingAudio(false), 1200);
+    }
+  };
 
   return (
     <div
@@ -30,7 +86,7 @@ export function ExhibitInspectionModal({ object, onClose }: ExhibitInspectionMod
         <div className="px-6 py-4 bg-white/80 border-b border-ivory-200 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-terracotta-100 text-terracotta-700 flex items-center justify-center">
-              {object.type === 'photo-frame' && <ImageIcon className="w-4 h-4" />}
+              {object.type === 'photo-frame' && (isVideo ? <Film className="w-4 h-4" /> : <ImageIcon className="w-4 h-4" />)}
               {object.type === 'text-plaque' && <BookOpen className="w-4 h-4" />}
               {object.type === 'memory-wall' && <ImageIcon className="w-4 h-4" />}
               {object.type === 'audio-player' && <Volume2 className="w-4 h-4" />}
@@ -39,7 +95,7 @@ export function ExhibitInspectionModal({ object, onClose }: ExhibitInspectionMod
             </div>
             <div>
               <span className="text-[10px] uppercase tracking-widest font-semibold text-terracotta-700">
-                Museum Exhibit Inspection
+                {object.type === 'audio-player' ? 'Antique Music Recorder' : 'Museum Exhibit Inspection'}
               </span>
               <h2 className="text-sm font-bold font-serif text-neutral-900">
                 {content.caption ||
@@ -65,13 +121,23 @@ export function ExhibitInspectionModal({ object, onClose }: ExhibitInspectionMod
           {/* PHOTO FRAME EXHIBIT */}
           {object.type === 'photo-frame' && (
             <div className="space-y-4">
-              <div className="relative aspect-4/3 rounded-xl bg-ivory-200 border-4 border-ivory-100 shadow-inner overflow-hidden flex items-center justify-center">
-                {content.imageUrl ? (
-                  <img
-                    src={content.imageUrl}
-                    alt={content.caption || 'Archival photograph'}
-                    className="w-full h-full object-cover"
-                  />
+              <div className="relative aspect-4/3 rounded-xl bg-neutral-900 border-4 border-ivory-200 shadow-inner overflow-hidden flex items-center justify-center">
+                {mediaUrl ? (
+                  isVideo ? (
+                    <video
+                      src={mediaUrl}
+                      controls
+                      autoPlay
+                      playsInline
+                      className="w-full h-full object-contain bg-black"
+                    />
+                  ) : (
+                    <img
+                      src={mediaUrl}
+                      alt={content.caption || 'Archival photograph'}
+                      className="w-full h-full object-contain"
+                    />
+                  )
                 ) : (
                   <div className="flex flex-col items-center gap-2 text-neutral-400 p-8 text-center">
                     <ImageIcon className="w-12 h-12 stroke-[1.2]" />
@@ -97,9 +163,15 @@ export function ExhibitInspectionModal({ object, onClose }: ExhibitInspectionMod
               )}
 
               {content.description && (
-                <p className="text-xs text-neutral-700 leading-relaxed font-serif bg-white p-3.5 rounded-xl border border-ivory-200 shadow-2xs">
-                  {content.description}
-                </p>
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-[10px] uppercase font-bold tracking-wider text-amber-700">
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                    Museum Description Stand Placard
+                  </div>
+                  <p className="text-xs text-neutral-700 leading-relaxed font-serif bg-amber-50/50 p-3.5 rounded-xl border border-amber-200/80 shadow-2xs">
+                    {content.description}
+                  </p>
+                </div>
               )}
             </div>
           )}
@@ -145,22 +217,51 @@ export function ExhibitInspectionModal({ object, onClose }: ExhibitInspectionMod
             </div>
           )}
 
-          {/* AUDIO PLAYER EXHIBIT */}
+          {/* AUDIO PLAYER EXHIBIT (ANTIQUE MUSIC RECORDER) */}
           {object.type === 'audio-player' && (
-            <div className="p-6 bg-white rounded-xl border border-ivory-200 shadow-xs space-y-4 text-center">
-              <div className="w-16 h-16 rounded-full bg-terracotta-100 text-terracotta-700 flex items-center justify-center mx-auto">
-                <Volume2 className="w-8 h-8 animate-pulse" />
+            <div className="p-6 bg-linear-to-b from-amber-50/80 to-white rounded-xl border border-amber-200/70 shadow-sm space-y-4 text-center">
+              <div className="relative w-20 h-20 mx-auto flex items-center justify-center">
+                <div
+                  className={`w-20 h-20 rounded-full bg-amber-900/10 border-2 border-amber-800/40 flex items-center justify-center transition-transform ${
+                    isPlayingAudio ? 'animate-spin' : ''
+                  }`}
+                  style={{ animationDuration: '3s' }}
+                >
+                  <Disc className="w-10 h-10 text-amber-900 stroke-[1.5]" />
+                </div>
               </div>
+
               <div>
-                <h3 className="text-base font-serif font-bold text-neutral-900">
-                  {content.trackTitle || 'Spatial Audio Exhibit'}
+                <span className="text-[10px] uppercase font-bold tracking-widest text-amber-800">
+                  Antique Gramophone & Voice Recorder
+                </span>
+                <h3 className="text-base font-serif font-bold text-neutral-900 mt-1">
+                  {content.trackTitle || 'Voice Note / Acoustic Memory'}
                 </h3>
-                <p className="text-xs text-neutral-500 mt-1">
-                  {content.description || 'Proximity acoustic recording preserved for this room.'}
+                <p className="text-xs text-neutral-600 mt-1">
+                  {content.description || 'Acoustic voice note preserved on lacquer recording disc.'}
                 </p>
               </div>
-              <div className="p-3 bg-ivory-50 rounded-lg border border-ivory-200 flex items-center justify-center gap-2 text-xs font-medium text-neutral-700">
-                <span>Soundscape Active • Step closer in 3D space to immerse in audio</span>
+
+              <div className="pt-2 flex flex-col items-center gap-2">
+                <button
+                  type="button"
+                  onClick={toggleAudio}
+                  className="flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-semibold bg-amber-800 hover:bg-amber-900 text-white shadow-md hover:shadow-lg transition-all active:scale-95 cursor-pointer"
+                >
+                  {isPlayingAudio ? (
+                    <>
+                      <Pause className="w-4 h-4 fill-white" /> Pause Recording
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-4 h-4 fill-white" /> Play Voice Note
+                    </>
+                  )}
+                </button>
+                <span className="text-[10px] text-neutral-500">
+                  {content.audioUrl ? 'Custom voice/audio recording loaded' : 'Sample music box chime mode'}
+                </span>
               </div>
             </div>
           )}

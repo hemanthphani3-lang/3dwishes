@@ -26,6 +26,8 @@ export const photoFrameDefinition: SceneObjectDefinition<PhotoFrameContent> = {
   schema: PhotoFrameContentSchema,
   createDefaultContent: () => ({
     assetId: 'placeholder-photo',
+    assetUrl: '',
+    mediaType: 'image',
     caption: 'Cherished Moment',
     description: 'A preserved moment in time, curated for this collection.',
     aspectRatio: 1.333,
@@ -128,12 +130,13 @@ export const memoryWallDefinition: SceneObjectDefinition<MemoryWallContent> = {
 
 export const audioPlayerDefinition: SceneObjectDefinition<AudioPlayerContent> = {
   type: 'audio-player',
-  displayName: 'Audio Station',
+  displayName: 'Antique Music Recorder / Audio Station',
   description: 'An acoustic sanctuary station or vintage phonograph playing voice notes and ambient recordings.',
   schema: AudioPlayerContentSchema,
   createDefaultContent: () => ({
     audioAssetId: 'placeholder-audio',
-    label: 'Spoken Reflection',
+    audioUrl: '',
+    label: 'Voice Note / Reflection',
     autoPlay: false,
     loop: false,
     attenuationRange: 12,

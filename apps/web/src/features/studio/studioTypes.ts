@@ -8,7 +8,7 @@ export interface StudioAssetItem {
   id: string;
   experienceId: string;
   ownerId: string;
-  assetType: 'image' | 'audio';
+  assetType: 'image' | 'audio' | 'video';
   storagePath: string;
   mimeType: string;
   fileSize: number;

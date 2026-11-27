@@ -34,9 +34,9 @@ const AVAILABLE_OBJECTS: ObjectCardItem[] = [
   },
   {
     type: 'audio-player',
-    title: 'Spatial Audio Speaker',
-    category: 'Soundscape',
-    description: 'Spatial audio emitter for atmospheric background scores, letters, or audio logs.',
+    title: 'Antique Music Recorder',
+    category: 'Soundscape & Voice',
+    description: 'Vintage gramophone recorder playing oral histories, personal voice notes, or music.',
     icon: Volume2,
   },
   {
@@ -109,7 +109,8 @@ export function ObjectLibraryDrawer() {
           return (
             <div
               key={item.type}
-              className="p-3.5 bg-white rounded-xl border border-ivory-200 shadow-sm hover:border-terracotta-300 transition-all group"
+              onClick={() => !isFull && handleAdd(item.type)}
+              className="p-3.5 bg-white rounded-xl border border-ivory-200 shadow-sm hover:border-terracotta-300 transition-all group cursor-pointer"
             >
               <div className="flex items-start gap-3">
                 <div className="p-2.5 rounded-lg bg-ivory-100 text-terracotta-700 group-hover:bg-terracotta-50 transition-colors">
@@ -133,6 +134,7 @@ export function ObjectLibraryDrawer() {
               <div className="mt-3 pt-2.5 border-t border-ivory-100 flex justify-end">
                 <button
                   type="button"
+                  data-testid={`add-object-${item.type}`}
                   disabled={isFull}
                   onClick={() => handleAdd(item.type)}
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${

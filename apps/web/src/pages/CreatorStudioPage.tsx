@@ -58,6 +58,14 @@ export function CreatorStudioPage() {
         setIsLoading(true);
         setLoadError(null);
 
+        if (experienceId === 'demo' || experienceId === 'preview') {
+          if (isMounted) {
+            initStudio(experienceId, 'Memory Museum Studio', defaultMemoryMuseumScene);
+            setIsLoading(false);
+          }
+          return;
+        }
+
         // Fetch experience from API
         const token = session?.access_token;
         const res = await fetch(`/api/v1/experiences/${experienceId}`, {
@@ -282,9 +290,18 @@ export function CreatorStudioPage() {
           <Alert variant="error" title="Studio Access Error">
             {loadError}
           </Alert>
-          <div className="flex gap-3 justify-center">
+          <div className="flex flex-wrap gap-3 justify-center">
             <Button variant="secondary" onClick={() => navigate('/dashboard')}>
               Back to Dashboard
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setLoadError(null);
+                initStudio(experienceId || 'offline-draft', 'Memory Museum Studio', defaultMemoryMuseumScene);
+              }}
+            >
+              Open in Offline Studio
             </Button>
             <Button onClick={() => window.location.reload()}>Retry</Button>
           </div>

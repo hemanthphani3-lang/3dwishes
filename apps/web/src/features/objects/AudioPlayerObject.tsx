@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, useEffect } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { RigidBody } from '@react-three/rapier';
@@ -10,23 +10,155 @@ export interface AudioPlayerObjectProps {
   onClick?: () => void;
 }
 
-export function AudioPlayerObject({ object, selected, onClick }: AudioPlayerObjectProps) {
-  const content = object.content as unknown as AudioPlayerContent;
-  const [isPlaying, setIsPlaying] = useState(content.autoPlay || false);
-  const vinylRef = useRef<THREE.Group>(null);
-  const soundWaveRef = useRef<THREE.Mesh>(null);
+/**
+ * Synthesizes a gentle nostalgic antique music box chime when no custom audio file is loaded
+ */
+function playAntiqueChime(audioCtx: AudioContext): () => void {
+  const notes = [523.25, 659.25, 783.99, 880.0, 1046.5]; // C5, E5, G5, A5, C6
+  let stopped = false;
+  let timerId: number | null = null;
+  let noteIndex = 0;
 
-  // Rotate vinyl disc and pulse soundwave when active
+  const playNext = () => {
+    if (stopped) return;
+    try {
+      if (audioCtx.state === 'suspended') {
+        void audioCtx.resume();
+      }
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(notes[noteIndex % notes.length] ?? 440, audioCtx.currentTime);
+
+      gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 1.2);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      osc.start();
+      osc.stop(audioCtx.currentTime + 1.2);
+
+      noteIndex = (noteIndex + 1) % notes.length;
+      timerId = window.setTimeout(playNext, 450);
+    } catch {
+      // AudioContext unavailable or blocked
+    }
+  };
+
+  playNext();
+
+  return () => {
+    stopped = true;
+    if (timerId) clearTimeout(timerId);
+  };
+}
+
+export function AudioPlayerObject({ object, selected, onClick }: AudioPlayerObjectProps) {
+  const content = object.content as unknown as AudioPlayerContent & { audioUrl?: string };
+  const [isPlaying, setIsPlaying] = useState(content.autoPlay || false);
+
+  const vinylRef = useRef<THREE.Group>(null);
+  const toneArmRef = useRef<THREE.Group>(null);
+  const soundWaveRef = useRef<THREE.Mesh>(null);
+  const acousticPulseRef = useRef<THREE.Group>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const stopChimeRef = useRef<(() => void) | null>(null);
+
+  // Handle Audio Playback
+  useEffect(() => {
+    if (isPlaying) {
+      if (content.audioUrl) {
+        if (!audioRef.current) {
+          audioRef.current = new Audio(content.audioUrl);
+          audioRef.current.loop = Boolean(content.loop);
+          audioRef.current.onended = () => setIsPlaying(false);
+        }
+        audioRef.current.play().catch(() => {});
+      } else {
+        // Fallback antique music box chime
+        if (!audioCtxRef.current) {
+          const AudioContextClass =
+            window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+          if (AudioContextClass) {
+            audioCtxRef.current = new AudioContextClass();
+          }
+        }
+        if (audioCtxRef.current) {
+          stopChimeRef.current = playAntiqueChime(audioCtxRef.current);
+        }
+      }
+    } else {
+      if (audioRef.current) {
+        audioRef.current.pause();
+      }
+      if (stopChimeRef.current) {
+        stopChimeRef.current();
+        stopChimeRef.current = null;
+      }
+    }
+
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause();
+      }
+      if (stopChimeRef.current) {
+        stopChimeRef.current();
+        stopChimeRef.current = null;
+      }
+    };
+  }, [isPlaying, content.audioUrl, content.loop]);
+
+  // Clean up on component unmount
+  useEffect(() => {
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+      if (stopChimeRef.current) {
+        stopChimeRef.current();
+      }
+      if (audioCtxRef.current) {
+        audioCtxRef.current.close().catch(() => {});
+      }
+    };
+  }, []);
+
+  // Animate turntable spinning, tonearm position, and soundwave pulses
   useFrame((_, delta) => {
     if (vinylRef.current && isPlaying) {
-      vinylRef.current.rotation.y += delta * 2.5;
+      vinylRef.current.rotation.y += delta * 3.2;
     }
+
+    if (toneArmRef.current) {
+      // Swivel tonearm onto the record when playing
+      const targetRotation = isPlaying ? -Math.PI / 6 : 0;
+      toneArmRef.current.rotation.y = THREE.MathUtils.lerp(
+        toneArmRef.current.rotation.y,
+        targetRotation,
+        0.08
+      );
+    }
+
     if (soundWaveRef.current) {
       if (isPlaying) {
-        const s = 1 + Math.sin(Date.now() * 0.006) * 0.15;
+        const s = 1 + Math.sin(Date.now() * 0.008) * 0.2;
         soundWaveRef.current.scale.set(s, s, s);
       } else {
         soundWaveRef.current.scale.set(1, 1, 1);
+      }
+    }
+
+    if (acousticPulseRef.current) {
+      if (isPlaying) {
+        const pulse = (Date.now() % 1200) / 1200;
+        acousticPulseRef.current.scale.setScalar(1 + pulse * 0.4);
+        acousticPulseRef.current.visible = true;
+      } else {
+        acousticPulseRef.current.visible = false;
       }
     }
   });
@@ -49,38 +181,71 @@ export function AudioPlayerObject({ object, selected, onClick }: AudioPlayerObje
         }}
         userData={{
           interactableId: object.id,
-          interactableLabel: content.label || 'Audio Station',
-          interactableDescription: `Press [E] to ${isPlaying ? 'pause' : 'listen to'} reflection.`,
+          interactableLabel: content.label || 'Antique Music Recorder',
+          interactableDescription: `Click to ${isPlaying ? 'pause' : 'play'} voice recording.`,
         }}
       >
-        {/* Wooden Cabinet Plinth */}
+        {/* Antique Mahogany Wooden Cabinet Plinth */}
         <mesh castShadow receiveShadow position={[0, 0.45, 0]}>
           <boxGeometry args={[0.65, 0.9, 0.65]} />
-          <meshStandardMaterial color="#4A2E18" roughness={0.6} />
+          <meshStandardMaterial color="#4A2810" roughness={0.55} />
         </mesh>
 
         {/* Decorative Plinth Base Moulding */}
         <mesh position={[0, 0.05, 0]}>
           <boxGeometry args={[0.74, 0.1, 0.74]} />
-          <meshStandardMaterial color="#351F0E" roughness={0.7} />
+          <meshStandardMaterial color="#351C0B" roughness={0.65} />
         </mesh>
 
         {/* Decorative Plinth Top Moulding */}
         <mesh position={[0, 0.92, 0]}>
           <boxGeometry args={[0.72, 0.04, 0.72]} />
-          <meshStandardMaterial color="#351F0E" roughness={0.7} />
+          <meshStandardMaterial color="#351C0B" roughness={0.65} />
         </mesh>
 
-        {/* Brass Label Plaque on Front */}
+        {/* Antique Brass Corner Brackets */}
+        {[
+          [-0.32, 0.88, 0.32],
+          [0.32, 0.88, 0.32],
+          [-0.32, 0.88, -0.32],
+          [0.32, 0.88, -0.32],
+        ].map((pt, i) => (
+          <mesh key={i} position={pt as [number, number, number]}>
+            <boxGeometry args={[0.04, 0.06, 0.04]} />
+            <meshStandardMaterial color="#C8A97E" metalness={0.9} roughness={0.25} />
+          </mesh>
+        ))}
+
+        {/* Brass Winding Hand-Crank on Side */}
+        <group position={[0.34, 0.55, 0]}>
+          <mesh rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.015, 0.015, 0.08, 12]} />
+            <meshStandardMaterial color="#C8A97E" metalness={0.9} roughness={0.25} />
+          </mesh>
+          <mesh position={[0.04, 0.06, 0]}>
+            <boxGeometry args={[0.012, 0.12, 0.015]} />
+            <meshStandardMaterial color="#C8A97E" metalness={0.9} roughness={0.25} />
+          </mesh>
+          <mesh position={[0.04, 0.12, 0]}>
+            <sphereGeometry args={[0.02, 12, 12]} />
+            <meshStandardMaterial color="#2C1B0E" roughness={0.7} />
+          </mesh>
+        </group>
+
+        {/* Engraved Brass Title Plaque on Front */}
         <mesh position={[0, 0.65, 0.33]}>
-          <boxGeometry args={[0.36, 0.1, 0.015]} />
-          <meshStandardMaterial color="#C8A97E" metalness={0.8} roughness={0.3} />
+          <boxGeometry args={[0.38, 0.11, 0.015]} />
+          <meshStandardMaterial color="#C8A97E" metalness={0.85} roughness={0.25} />
         </mesh>
 
-        {/* Active Audio Indicator Light */}
+        {/* Active Playback Indicator Jewel Lamp */}
         <mesh ref={soundWaveRef} position={[0, 0.8, 0.335]}>
-          <sphereGeometry args={[0.02, 16, 16]} />
-          <meshBasicMaterial color={isPlaying ? '#4ADE80' : '#EAB308'} />
+          <sphereGeometry args={[0.022, 16, 16]} />
+          <meshStandardMaterial
+            color={isPlaying ? '#22C55E' : '#EAB308'}
+            emissive={isPlaying ? '#22C55E' : '#A16207'}
+            emissiveIntensity={isPlaying ? 0.9 : 0.2}
+          />
         </mesh>
 
         {/* Turntable Platter Deck */}
@@ -89,53 +254,75 @@ export function AudioPlayerObject({ object, selected, onClick }: AudioPlayerObje
           <meshStandardMaterial color="#C8A97E" metalness={0.8} roughness={0.3} />
         </mesh>
 
-        {/* Rotating Vinyl Record */}
+        {/* Spinning Shellac 78-RPM Record */}
         <group ref={vinylRef} position={[0, 0.965, 0]}>
-          {/* Vinyl Disc */}
+          {/* Black Record Disc */}
           <mesh>
-            <cylinderGeometry args={[0.23, 0.23, 0.008, 32]} />
-            <meshStandardMaterial color="#111111" roughness={0.2} metalness={0.4} />
+            <cylinderGeometry args={[0.24, 0.24, 0.008, 32]} />
+            <meshStandardMaterial color="#111111" roughness={0.2} metalness={0.35} />
           </mesh>
-          {/* Vinyl Label */}
+          {/* Centered Sepia Label */}
           <mesh position={[0, 0.005, 0]}>
-            <cylinderGeometry args={[0.07, 0.07, 0.002, 32]} />
-            <meshStandardMaterial color="#C8A97E" roughness={0.5} />
+            <cylinderGeometry args={[0.08, 0.08, 0.002, 32]} />
+            <meshStandardMaterial color="#D4B07B" roughness={0.6} />
+          </mesh>
+          <mesh position={[0, 0.0065, 0]}>
+            <cylinderGeometry args={[0.01, 0.01, 0.003, 16]} />
+            <meshStandardMaterial color="#C8A97E" metalness={0.9} roughness={0.2} />
           </mesh>
         </group>
 
-        {/* Tone Arm Base & Arm */}
-        <group position={[0.2, 0.96, 0.18]}>
+        {/* Swiveling Tone Arm & Soundbox */}
+        <group ref={toneArmRef} position={[0.2, 0.96, 0.18]}>
           <mesh>
             <cylinderGeometry args={[0.02, 0.025, 0.03, 16]} />
             <meshStandardMaterial color="#C8A97E" metalness={0.9} roughness={0.2} />
           </mesh>
-          {/* Tone Arm Rod */}
+          {/* Tone Arm Tube */}
           <mesh position={[-0.1, 0.04, -0.1]} rotation={[0, -Math.PI / 4, 0]}>
-            <boxGeometry args={[0.22, 0.01, 0.01]} />
+            <boxGeometry args={[0.22, 0.012, 0.012]} />
             <meshStandardMaterial color="#C8A97E" metalness={0.9} roughness={0.2} />
+          </mesh>
+          {/* Soundbox Head & Stylus */}
+          <mesh position={[-0.18, 0.025, -0.18]}>
+            <cylinderGeometry args={[0.025, 0.025, 0.015, 16]} />
+            <meshStandardMaterial color="#E2D0AF" metalness={0.95} roughness={0.15} />
           </mesh>
         </group>
 
-        {/* Vintage Acoustic Brass Horn */}
+        {/* Flared Acoustic Brass Horn */}
         <group position={[-0.16, 1.05, -0.12]} rotation={[0.25, 0.4, -0.1]}>
-          {/* Horn Neck / Elbow */}
+          {/* Curved Gooseneck Pipe */}
           <mesh position={[0, 0.12, 0]}>
-            <cylinderGeometry args={[0.03, 0.02, 0.24, 16]} />
+            <cylinderGeometry args={[0.032, 0.022, 0.24, 16]} />
             <meshStandardMaterial color="#C8A97E" metalness={0.85} roughness={0.25} />
           </mesh>
-          {/* Flared Bell */}
+          {/* Flared Morning-Glory Bell */}
           <mesh position={[0, 0.32, 0]}>
-            <coneGeometry args={[0.24, 0.32, 32, 1, true]} />
+            <coneGeometry args={[0.26, 0.34, 32, 1, true]} />
             <meshStandardMaterial
               color="#D4AF37"
-              metalness={0.85}
-              roughness={0.25}
+              metalness={0.9}
+              roughness={0.2}
               side={THREE.DoubleSide}
             />
           </mesh>
+
+          {/* Sound Emission Resonance Glow Ring (Visible when playing) */}
+          <group ref={acousticPulseRef} position={[0, 0.48, 0]}>
+            <mesh rotation={[-Math.PI / 2, 0, 0]}>
+              <ringGeometry args={[0.18, 0.24, 32]} />
+              <meshBasicMaterial
+                color="#FBBF24"
+                transparent
+                opacity={0.5}
+                side={THREE.DoubleSide}
+              />
+            </mesh>
+          </group>
         </group>
 
-        {/* Selection Outline */}
+        {/* Selection Outline Box */}
         {selected && (
           <mesh position={[0, 0.7, 0]}>
             <boxGeometry args={[0.85, 1.5, 0.85]} />
@@ -146,3 +333,4 @@ export function AudioPlayerObject({ object, selected, onClick }: AudioPlayerObje
     </RigidBody>
   );
 }
+

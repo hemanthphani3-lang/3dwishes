@@ -23,6 +23,11 @@ export function ProtectedRoute({
     );
   }
 
+  // Allow demo studio and engine sandbox without forced login
+  if (location.pathname.startsWith('/studio/demo') || location.pathname === '/engine-sandbox') {
+    return <>{children}</>;
+  }
+
   if (!user) {
     const returnTo = encodeURIComponent(location.pathname + location.search);
     return <Navigate to={`/login?returnTo=${returnTo}`} replace />;

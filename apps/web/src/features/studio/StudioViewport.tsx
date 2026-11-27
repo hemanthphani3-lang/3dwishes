@@ -1,18 +1,54 @@
 import { Suspense, useRef } from 'react';
 import * as THREE from 'three';
-import { Canvas } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import { Physics } from '@react-three/rapier';
+import { Compass, Footprints } from 'lucide-react';
 import { EnvironmentLights } from '../engine/EnvironmentLights';
 import { MemoryMuseumShell } from '../templates/MemoryMuseumShell';
 import { SceneObjectRenderer } from '../objects/SceneObjectRenderer';
 import { PlayerController } from '../engine/physics/PlayerController';
+import { useDesktopInput } from '../engine/input/useDesktopInput';
+import { engineInput } from '../engine/input/inputState';
 import { StudioGizmo } from './StudioGizmo';
 import { useStudioStore } from './useStudioStore';
 import { Spinner } from '../../components/ui';
 
 interface StudioSceneContentProps {
   onDeselect: () => void;
+}
+
+/**
+ * Smooth keyboard navigation (WASD/Arrows) for Studio Camera mode
+ */
+function StudioKeyboardNavigation() {
+  const isPreviewMode = useStudioStore((s) => s.isPreviewMode);
+  const isDraggingGizmo = useStudioStore((s) => s.isDraggingGizmo);
+  const { camera } = useThree();
+
+  useFrame((_, delta) => {
+    if (isPreviewMode || isDraggingGizmo) return;
+    const moveX = engineInput.moveX;
+    const moveY = engineInput.moveY;
+    if (moveX === 0 && moveY === 0) return;
+
+    const speed = (engineInput.sprint ? 16 : 8) * delta;
+
+    const forward = new THREE.Vector3();
+    camera.getWorldDirection(forward);
+    forward.y = 0;
+    if (forward.lengthSq() > 0.001) {
+      forward.normalize();
+    }
+
+    const right = new THREE.Vector3();
+    right.crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+
+    camera.position.addScaledVector(forward, moveY * speed);
+    camera.position.addScaledVector(right, moveX * speed);
+  });
+
+  return null;
 }
 
 function StudioSceneContent({ onDeselect }: StudioSceneContentProps) {
@@ -28,7 +64,7 @@ function StudioSceneContent({ onDeselect }: StudioSceneContentProps) {
     <>
       <EnvironmentLights environment={scene.environment} />
 
-      <Physics gravity={[0, -9.81, 0]}>
+      <Physics gravity={[0, -18, 0]}>
         {/* Museum architectural structure */}
         <MemoryMuseumShell />
 
@@ -51,7 +87,7 @@ function StudioSceneContent({ onDeselect }: StudioSceneContentProps) {
         {/* Studio 3D Gizmo */}
         <StudioGizmo />
 
-        {/* First-Person Controller in Preview Mode */}
+        {/* First-Person Controller in Walk/Preview Mode */}
         {isPreviewMode && (
           <PlayerController
             spawnPosition={scene.spawn.position}
@@ -60,14 +96,17 @@ function StudioSceneContent({ onDeselect }: StudioSceneContentProps) {
         )}
       </Physics>
 
+      {/* Keyboard WASD mover for Studio Camera */}
+      {!isPreviewMode && <StudioKeyboardNavigation />}
+
       {/* Orbit Controls in Studio Mode */}
       {!isPreviewMode && (
         <OrbitControls
           makeDefault
           enabled={!isDraggingGizmo}
           dampingFactor={0.08}
-          minDistance={1.5}
-          maxDistance={35}
+          minDistance={1.0}
+          maxDistance={45}
           maxPolarAngle={Math.PI / 2.05}
           target={[0, 1.6, 0]}
         />
@@ -79,7 +118,6 @@ function StudioSceneContent({ onDeselect }: StudioSceneContentProps) {
           rotation={[-Math.PI / 2, 0, 0]}
           position={[0, -0.01, 0]}
           onClick={(e) => {
-            // Only deselect if clicked the floor background directly
             if (e.delta < 5) {
               onDeselect();
             }
@@ -97,8 +135,12 @@ function StudioSceneContent({ onDeselect }: StudioSceneContentProps) {
 export function StudioViewport() {
   const scene = useStudioStore((s) => s.scene);
   const selectObject = useStudioStore((s) => s.selectObject);
-  const isDraggingGizmo = useStudioStore((s) => s.isDraggingGizmo);
+  const isPreviewMode = useStudioStore((s) => s.isPreviewMode);
+  const setIsPreviewMode = useStudioStore((s) => s.setIsPreviewMode);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  // Hook desktop keyboard (WASD/arrows/space) and mouse listeners
+  useDesktopInput(containerRef);
 
   if (!scene) {
     return (
@@ -108,17 +150,19 @@ export function StudioViewport() {
     );
   }
 
-  const handlePointerDown = (e: React.PointerEvent) => {
-    // If clicking on empty canvas background, deselect object
-    if (e.target === containerRef.current?.querySelector('canvas') && !isDraggingGizmo) {
-      // allow raycaster to check if hit object
+  const handleContainerClick = () => {
+    if (isPreviewMode) {
+      const canvas = containerRef.current?.querySelector('canvas');
+      if (canvas && typeof canvas.requestPointerLock === 'function' && !document.pointerLockElement) {
+        canvas.requestPointerLock();
+      }
     }
   };
 
   return (
     <div
       ref={containerRef}
-      onPointerDown={handlePointerDown}
+      onClick={handleContainerClick}
       className="relative w-full h-full bg-[#1A1612] overflow-hidden select-none"
     >
       <Suspense
@@ -130,7 +174,7 @@ export function StudioViewport() {
       >
         <Canvas
           shadows
-          camera={{ fov: 50, near: 0.1, far: 250, position: [0, 4, 12] }}
+          camera={{ fov: 50, near: 0.1, far: 250, position: [0, 2.5, 9] }}
           gl={{
             antialias: true,
             powerPreference: 'high-performance',
@@ -141,6 +185,35 @@ export function StudioViewport() {
           <StudioSceneContent onDeselect={() => selectObject(null)} />
         </Canvas>
       </Suspense>
+
+      {/* Floating Studio Navigation & Walk Mode Controls HUD */}
+      <div className="absolute bottom-4 left-4 z-20 flex items-center gap-2 bg-neutral-900/85 backdrop-blur-md px-3.5 py-2 rounded-2xl border border-white/10 text-white text-xs shadow-xl">
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setIsPreviewMode(!isPreviewMode);
+          }}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold transition-all ${
+            isPreviewMode
+              ? 'bg-amber-600 text-white shadow-xs hover:bg-amber-700'
+              : 'bg-white/15 hover:bg-white/25 text-neutral-100'
+          }`}
+          title={isPreviewMode ? 'Switch to Studio Orbit View' : 'Walk inside museum as an avatar'}
+        >
+          {isPreviewMode ? <Footprints className="w-4 h-4 text-amber-200" /> : <Compass className="w-4 h-4 text-neutral-300" />}
+          <span>{isPreviewMode ? 'Walk Mode Active' : 'Walk Inside Museum'}</span>
+        </button>
+
+        <span className="text-white/30">|</span>
+
+        <span className="text-neutral-300 font-medium hidden sm:inline text-[11px]">
+          {isPreviewMode
+            ? 'WASD: Walk • Mouse: Look • Space: Jump • Esc: Release cursor'
+            : 'WASD / Right-click: Pan & Fly • Left-click: Orbit • Scroll: Zoom'}
+        </span>
+      </div>
     </div>
   );
 }
+

@@ -1,7 +1,8 @@
-import { useEffect, useState, Suspense } from 'react';
+import { useEffect, useState, useRef, Suspense } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { Canvas } from '@react-three/fiber';
 import { Physics } from '@react-three/rapier';
+import { useDesktopInput } from '../features/engine/input/useDesktopInput';
 import {
   Volume2,
   VolumeX,
@@ -181,9 +182,24 @@ export function VisitorExperiencePage() {
 
   const { experience, currentVersion, creator } = data;
   const sceneData = currentVersion.sceneData;
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  // Hook desktop keyboard (WASD/arrows/space) and mouse listeners
+  useDesktopInput(containerRef);
+
+  const handleContainerClick = () => {
+    const canvas = containerRef.current?.querySelector('canvas');
+    if (canvas && typeof canvas.requestPointerLock === 'function' && !document.pointerLockElement) {
+      canvas.requestPointerLock();
+    }
+  };
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-ivory-100 select-none">
+    <div
+      ref={containerRef}
+      onClick={handleContainerClick}
+      className="relative w-screen h-screen overflow-hidden bg-ivory-100 select-none"
+    >
       {/* 3D WebGL Canvas */}
       <Canvas
         shadows
