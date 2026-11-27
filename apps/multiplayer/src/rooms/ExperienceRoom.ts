@@ -107,12 +107,20 @@ export class ExperienceRoom {
 
     this.clients.set(client.sessionId, client);
 
+    const existingCount = this.state.players.size;
+    const xOffset = existingCount === 0 ? 0 : (existingCount % 2 === 1 ? 1.4 : -1.4) * Math.ceil(existingCount / 2);
+    const effectiveSpawn: Coordinate3D = [
+      spawnPosition[0] + (Math.abs(xOffset) <= 3.5 ? xOffset : 0),
+      spawnPosition[1],
+      spawnPosition[2],
+    ];
+
     const playerState = createDefaultPlayerState(
       client.sessionId,
       userId,
       displayName,
       avatarConfig,
-      spawnPosition,
+      effectiveSpawn,
       spawnRotation
     );
 

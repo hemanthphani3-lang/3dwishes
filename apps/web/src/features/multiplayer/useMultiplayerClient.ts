@@ -204,6 +204,22 @@ export function useMultiplayerClient({
     }
   }, [experienceId, enabled]);
 
+  // Reconnect if authToken transitions (e.g. guest signs in or auth settles)
+  const prevAuthTokenRef = useRef(authToken);
+  useEffect(() => {
+    if (prevAuthTokenRef.current !== authToken) {
+      prevAuthTokenRef.current = authToken;
+      if (
+        wsRef.current &&
+        (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING)
+      ) {
+        wsRef.current.close();
+        wsRef.current = null;
+        connect();
+      }
+    }
+  }, [authToken, connect]);
+
   // Establish connection on mount or experience change
   useEffect(() => {
     connect();

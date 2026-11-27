@@ -79,11 +79,9 @@ export function VisitorExperiencePage() {
   // Hook desktop keyboard (WASD/arrows/space) and mouse listeners
   useDesktopInput(containerRef);
 
-  const { session } = useAuthStore();
+  const { session, profile, isInitialized: isAuthInitialized } = useAuthStore();
   const [isChatOpen, setIsChatOpen] = useState(false);
-  const [guestName] = useState(() => {
-    const metaName = session?.user?.user_metadata?.display_name;
-    if (metaName) return metaName;
+  const [guestFallbackName] = useState(() => {
     if (typeof window !== 'undefined') {
       const stored = sessionStorage.getItem('visitor_name');
       if (stored) return stored;
@@ -93,6 +91,15 @@ export function VisitorExperiencePage() {
     }
     return `Visitor ${Math.floor(1000 + Math.random() * 9000)}`;
   });
+
+  const effectiveDisplayName =
+    profile?.displayName ||
+    session?.user?.user_metadata?.display_name ||
+    guestFallbackName;
+
+  const effectiveAvatarConfig =
+    profile?.avatarConfig ||
+    session?.user?.user_metadata?.avatar_config;
 
   // Authoritative multiplayer synchronization client
   const {
@@ -105,9 +112,9 @@ export function VisitorExperiencePage() {
   } = useMultiplayerClient({
     experienceId,
     authToken: session?.access_token,
-    guestName,
-    avatarConfig: session?.user?.user_metadata?.avatar_config,
-    enabled: Boolean(experienceId && data),
+    guestName: effectiveDisplayName,
+    avatarConfig: effectiveAvatarConfig,
+    enabled: Boolean(experienceId && data && isAuthInitialized),
   });
 
   // Initialize guest session ID in sessionStorage
