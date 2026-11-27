@@ -155,3 +155,7 @@ export const MUSEUM_ARCHITECTURE = {
     metalAccent: '#C8A97E',
   },
 } as const;
+
+export * from './models/MuseumMaterials';
+export * from './scenes/FullMuseumScene';
+

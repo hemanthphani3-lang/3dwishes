@@ -6,6 +6,7 @@ import { Physics } from '@react-three/rapier';
 import { Compass, Footprints, Eye, RotateCcw, RotateCw, Maximize2 } from 'lucide-react';
 import { EnvironmentLights } from '../engine/EnvironmentLights';
 import { MemoryMuseumShell } from '../templates/MemoryMuseumShell';
+import { LightingRig } from '../templates/LightingRig';
 import { SceneObjectRenderer } from '../objects/SceneObjectRenderer';
 import { PlayerController } from '../engine/physics/PlayerController';
 import { useDesktopInput } from '../engine/input/useDesktopInput';
@@ -80,6 +81,7 @@ function StudioSceneContent({ onDeselect }: StudioSceneContentProps) {
   return (
     <>
       <EnvironmentLights environment={scene.environment} />
+      <LightingRig />
 
       <Physics gravity={[0, -18, 0]}>
         {/* Museum architectural structure */}

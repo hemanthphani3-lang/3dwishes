@@ -9,6 +9,7 @@
     "start": "bun run src/server.ts",
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
+    "loadtest": "bun run src/scripts/loadTest.ts",
     "test": "vitest run"
   },
   "dependencies": {

@@ -15,13 +15,22 @@ import {
   type AuthVariables,
   type TokenVerifier,
 } from './middleware/auth';
+import { securityHeaders } from './middleware/securityHeaders';
+import {
+  generalRateLimiter,
+  invitationRateLimiter,
+} from './middleware/rateLimiter';
 import { experienceRoutes, publicExperienceRoutes } from './routes/experiences';
 import { assetRoutes } from './routes/assets';
 import { invitationRoutes, publicInvitationRoutes } from './routes/invitations';
+import { livekitRoutes } from './routes/livekit';
+import { moderationRoutes, experiencePermissionRoutes } from './routes/moderation';
+import { avatarRoutes, publicAvatarRoutes } from './routes/avatar';
 
 export interface ApiAppDependencies {
   verifyToken?: TokenVerifier;
   allowedOrigin?: string;
+  disableRateLimiting?: boolean;
 }
 
 const DeleteAccountPayloadSchema = z.object({
@@ -34,26 +43,47 @@ export function createApiApp(deps: ApiAppDependencies = {}) {
   const app = new Hono<{ Variables: AuthVariables }>();
   const origin = deps.allowedOrigin || process.env.WEB_BASE_URL || 'http://localhost:5173';
 
+  // 1. Enterprise Security Headers
+  app.use('*', securityHeaders);
+
+  // 2. CORS configuration
   app.use(
     '/api/*',
     cors({
       origin,
       allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowHeaders: ['Content-Type', 'Authorization'],
+      allowHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
       credentials: true,
     })
   );
 
-  app.get('/api/v1/health', async (c) => {
+  // 3. Abuse Protection & Rate Limiting
+  if (!deps.disableRateLimiting) {
+    app.use('/api/*', generalRateLimiter);
+    app.use('/api/v1/invitations/*', invitationRateLimiter);
+  }
+
+  // 4. Production Health Check & Monitoring
+  const handleHealth = async (c: any) => {
     const supabase = await checkServerSupabaseHealth();
+    const mem = process.memoryUsage();
     return c.json({
       status: supabase.configured && !supabase.reachable ? 'degraded' : 'ok',
       service: 'experience-platform-api',
       version: '1.0.0',
+      uptimeSeconds: Math.floor(process.uptime()),
       timestamp: new Date().toISOString(),
+      memory: {
+        rssMb: Math.round(mem.rss / 1024 / 1024),
+        heapUsedMb: Math.round(mem.heapUsed / 1024 / 1024),
+        heapTotalMb: Math.round(mem.heapTotal / 1024 / 1024),
+      },
       supabase,
     });
-  });
+  };
+
+  app.get('/health', handleHealth);
+  app.get('/api/v1/health', handleHealth);
 
   const requireAuth = createAuthMiddleware(deps.verifyToken ?? defaultTokenVerifier);
 
@@ -217,10 +247,24 @@ export function createApiApp(deps: ApiAppDependencies = {}) {
   app.route('/api/v1/experiences', publicExperienceRoutes);
   app.route('/api/v1/invitations', publicInvitationRoutes);
 
-  // Protected Experience, Asset & Invitation routes
+  // Moderation routes (report submission, text filtering)
+  app.use('/api/v1/moderation/*', async (c, next) => {
+    if (c.req.path.endsWith('/sanitize-text')) {
+      return next();
+    }
+    return requireAuth(c, next);
+  });
+  app.route('/api/v1/moderation', moderationRoutes);
+
+  // Protected Experience, Asset, Invitation & Permissions routes
   app.use('/api/v1/experiences', requireAuth);
   app.use('/api/v1/experiences/*', async (c, next) => {
-    if (c.req.path.endsWith('/public') || c.req.path.endsWith('/raw') || c.req.path.includes('/assets/') && c.req.path.endsWith('/raw')) {
+    if (
+      c.req.path.endsWith('/public') ||
+      c.req.path.endsWith('/raw') ||
+      (c.req.path.includes('/assets/') && c.req.path.endsWith('/raw')) ||
+      c.req.path.endsWith('/voice/token')
+    ) {
       return next();
     }
     return requireAuth(c, next);
@@ -228,6 +272,17 @@ export function createApiApp(deps: ApiAppDependencies = {}) {
   app.route('/api/v1/experiences', experienceRoutes);
   app.route('/api/v1/experiences', assetRoutes);
   app.route('/api/v1/experiences', invitationRoutes);
+  app.route('/api/v1/experiences', experiencePermissionRoutes);
+  app.route('/', livekitRoutes);
+
+  // Avatar routes (Catalog is public; Loadouts, inventory, outfits require auth)
+  app.route('/api/v1/avatar', publicAvatarRoutes);
+  app.use('/api/v1/avatar/*', requireAuth);
+  app.route('/api/v1/avatar', avatarRoutes);
+  // Also mount at /api/avatar for shorthand client compatibility
+  app.route('/api/avatar', publicAvatarRoutes);
+  app.use('/api/avatar/*', requireAuth);
+  app.route('/api/avatar', avatarRoutes);
 
   return app;
 }

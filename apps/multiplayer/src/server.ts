@@ -20,7 +20,7 @@ const activeRooms = new Map<string, ExperienceRoom>();
 /**
  * Get or provision an authoritative ExperienceRoom
  */
-function getOrCreateRoom(experienceId: string, maxVisitors = 10): ExperienceRoom {
+function getOrCreateRoom(experienceId: string, maxVisitors = 20): ExperienceRoom {
   let room = activeRooms.get(experienceId);
   if (!room) {
     room = new ExperienceRoom({
@@ -29,7 +29,7 @@ function getOrCreateRoom(experienceId: string, maxVisitors = 10): ExperienceRoom
       voiceEnabled: true,
     });
     activeRooms.set(experienceId, room);
-    console.log(`[MultiplayerServer] Created new room for experience: ${experienceId}`);
+    console.log(`[MultiplayerServer] Created new room for experience: ${experienceId} (capacity: ${maxVisitors})`);
   }
   return room;
 }
@@ -155,6 +155,20 @@ export const server = Bun.serve<WebSocketData>({
         case MultiplayerMessageType.INTERACT: {
           const interactPayload = msg.payload as InteractPayload;
           room.handleInteract(clientConn, interactPayload);
+          break;
+        }
+
+        case MultiplayerMessageType.UPDATE_AVATAR: {
+          const avatarPayload = msg.payload as { avatarConfig: any };
+          if (avatarPayload?.avatarConfig) {
+            room.handleUpdateAvatar(clientConn, avatarPayload.avatarConfig);
+          }
+          break;
+        }
+
+        case MultiplayerMessageType.VOICE_STATE: {
+          const voicePayload = msg.payload as { isSpeaking: boolean };
+          room.handleVoiceState(clientConn, Boolean(voicePayload?.isSpeaking));
           break;
         }
 

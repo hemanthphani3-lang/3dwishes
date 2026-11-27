@@ -14,6 +14,7 @@ export interface PlayerState {
   rotation: Coordinate3D;
   animationState: 'idle' | 'walking' | 'running' | 'inspecting';
   isInspecting: boolean;
+  isSpeaking: boolean;
   currentExhibitId: string | null;
   lastUpdated: number;
 }
@@ -35,6 +36,7 @@ export function createDefaultPlayerState(
     rotation: spawnRotation,
     animationState: 'idle',
     isInspecting: false,
+    isSpeaking: false,
     currentExhibitId: null,
     lastUpdated: Date.now(),
   };

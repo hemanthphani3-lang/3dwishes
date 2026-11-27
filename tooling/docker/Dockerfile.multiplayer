@@ -1,0 +1,50 @@
+# ==============================================================================
+# Experience Platform - Production Multiplayer Server Dockerfile
+# Optimized multi-stage build using Oven Bun
+# ==============================================================================
+
+# Stage 1: Build & Dependencies
+FROM oven/bun:1.2-alpine AS builder
+WORKDIR /app
+
+# Copy root monorepo files
+COPY package.json bun.lock* turbo.json tsconfig.base.json ./
+
+# Copy packages required by Multiplayer
+COPY packages/shared-types ./packages/shared-types
+COPY packages/multiplayer-protocol ./packages/multiplayer-protocol
+COPY packages/validation ./packages/validation
+COPY apps/multiplayer ./apps/multiplayer
+
+# Install production and build dependencies
+RUN bun install --frozen-lockfile
+
+# Typecheck and verify Multiplayer package
+WORKDIR /app/apps/multiplayer
+RUN bun run build
+
+# Stage 2: Minimal Production Runtime
+FROM oven/bun:1.2-alpine AS runner
+WORKDIR /app
+
+ENV NODE_ENV=production
+ENV MULTIPLAYER_PORT=2567
+
+# Copy node_modules and built sources
+COPY --from=builder /app/package.json ./package.json
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/packages ./packages
+COPY --from=builder /app/apps/multiplayer ./apps/multiplayer
+
+RUN chown -R bun:bun /app
+
+# Switch to non-root user
+USER bun
+WORKDIR /app/apps/multiplayer
+
+EXPOSE 2567
+
+HEALTHCHECK --interval=20s --timeout=3s --start-period=5s --retries=3 \
+  CMD wget --no-verbose --tries=1 --spider http://localhost:2567/health || exit 1
+
+CMD ["bun", "src/server.ts"]

@@ -137,6 +137,7 @@ export class ExperienceRoom {
         position: p.position,
         rotation: p.rotation,
         animationState: p.animationState,
+        isSpeaking: p.isSpeaking,
         lastUpdated: p.lastUpdated,
       };
     }
@@ -222,6 +223,7 @@ export class ExperienceRoom {
       position: player.position,
       rotation: player.rotation,
       animationState: player.animationState,
+      isSpeaking: player.isSpeaking,
       lastUpdated: player.lastUpdated,
     };
 
@@ -294,6 +296,69 @@ export class ExperienceRoom {
         payload: broadcastPayload,
       }),
       client.sessionId
+    );
+  }
+
+  /**
+   * Client updates their avatar configuration
+   */
+  public handleUpdateAvatar(client: RoomClientConnection, avatarConfig: AvatarConfig): void {
+    const player = this.state.players.get(client.sessionId);
+    if (!player) return;
+
+    player.avatarConfig = {
+      ...player.avatarConfig,
+      ...avatarConfig,
+    };
+    player.lastUpdated = Date.now();
+
+    const updatePayload: PlayerStateDTO = {
+      sessionId: player.sessionId,
+      userId: player.userId,
+      displayName: player.displayName,
+      avatarConfig: player.avatarConfig,
+      position: player.position,
+      rotation: player.rotation,
+      animationState: player.animationState,
+      isSpeaking: player.isSpeaking,
+      lastUpdated: player.lastUpdated,
+    };
+
+    this.broadcast(
+      JSON.stringify({
+        type: MultiplayerMessageType.PLAYER_UPDATE,
+        payload: updatePayload,
+      })
+    );
+  }
+
+  /**
+   * Client updates their proximity voice speaking state
+   */
+  public handleVoiceState(client: RoomClientConnection, isSpeaking: boolean): void {
+    const player = this.state.players.get(client.sessionId);
+    if (!player) return;
+
+    player.isSpeaking = isSpeaking;
+    player.lastUpdated = Date.now();
+
+    const updatePayload: PlayerStateDTO = {
+      sessionId: player.sessionId,
+      userId: player.userId,
+      displayName: player.displayName,
+      avatarConfig: player.avatarConfig,
+      position: player.position,
+      rotation: player.rotation,
+      animationState: player.animationState,
+      isSpeaking: player.isSpeaking,
+      lastUpdated: player.lastUpdated,
+    };
+
+    this.broadcast(
+      JSON.stringify({
+        type: MultiplayerMessageType.PLAYER_UPDATE,
+        payload: updatePayload,
+      })
     );
   }
 

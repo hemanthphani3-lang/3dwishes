@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useEffect } from 'react';
 import * as THREE from 'three';
 import { RigidBody } from '@react-three/rapier';
 import type { SceneObject, WelcomeBoardContent } from '@experience-platform/scene-schema';
@@ -106,6 +106,12 @@ export function WelcomeBoardObject({ object, selected, onClick }: WelcomeBoardOb
     () => createWelcomeCanvasTexture(content.welcomeTitle, content.welcomeMessage, content.creatorSignature),
     [content.welcomeTitle, content.welcomeMessage, content.creatorSignature]
   );
+
+  useEffect(() => {
+    return () => {
+      texture.dispose();
+    };
+  }, [texture]);
 
   const { position, rotation, scale } = object.transform;
 

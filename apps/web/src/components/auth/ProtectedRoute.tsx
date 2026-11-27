@@ -23,8 +23,14 @@ export function ProtectedRoute({
     );
   }
 
-  // Allow demo studio and engine sandbox without forced login
-  if (location.pathname.startsWith('/studio/demo') || location.pathname === '/engine-sandbox') {
+  // Allow demo and preview studio routes and engine sandbox without forced login
+  if (
+    location.pathname.startsWith('/studio/demo') ||
+    location.pathname.startsWith('/studio/preview') ||
+    location.pathname.startsWith('/creator/demo') ||
+    location.pathname.startsWith('/creator/preview') ||
+    location.pathname === '/engine-sandbox'
+  ) {
     return <>{children}</>;
   }
 

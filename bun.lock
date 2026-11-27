@@ -15,6 +15,8 @@
       "name": "@experience-platform/api",
       "version": "1.0.0",
       "dependencies": {
+        "@experience-platform/avatar-assets": "workspace:*",
+        "@experience-platform/avatar-types": "workspace:*",
         "@experience-platform/scene-schema": "workspace:*",
         "@experience-platform/shared-types": "workspace:*",
         "@experience-platform/validation": "workspace:*",
@@ -45,6 +47,10 @@
       "name": "@experience-platform/web",
       "version": "1.0.0",
       "dependencies": {
+        "@experience-platform/avatar-assets": "workspace:*",
+        "@experience-platform/avatar-config": "workspace:*",
+        "@experience-platform/avatar-engine": "workspace:*",
+        "@experience-platform/avatar-types": "workspace:*",
         "@experience-platform/design-system": "workspace:*",
         "@experience-platform/multiplayer-protocol": "workspace:*",
         "@experience-platform/scene-schema": "workspace:*",
@@ -78,6 +84,48 @@
         "typescript": "^5.7.3",
         "vite": "^6.2.0",
         "vitest": "^3.0.7",
+      },
+    },
+    "packages/avatar-assets": {
+      "name": "@experience-platform/avatar-assets",
+      "version": "1.0.0",
+      "dependencies": {
+        "@experience-platform/avatar-types": "workspace:*",
+      },
+      "devDependencies": {
+        "typescript": "^5.7.3",
+      },
+    },
+    "packages/avatar-config": {
+      "name": "@experience-platform/avatar-config",
+      "version": "1.0.0",
+      "devDependencies": {
+        "typescript": "^5.7.3",
+      },
+    },
+    "packages/avatar-engine": {
+      "name": "@experience-platform/avatar-engine",
+      "version": "1.0.0",
+      "dependencies": {
+        "@experience-platform/avatar-assets": "workspace:*",
+        "@experience-platform/avatar-config": "workspace:*",
+        "@experience-platform/avatar-types": "workspace:*",
+        "three": "^0.170.0",
+        "zustand": "^5.1.0",
+      },
+      "devDependencies": {
+        "@types/three": "^0.170.0",
+        "typescript": "^5.7.3",
+      },
+    },
+    "packages/avatar-types": {
+      "name": "@experience-platform/avatar-types",
+      "version": "1.0.0",
+      "dependencies": {
+        "zod": "^3.24.1",
+      },
+      "devDependencies": {
+        "typescript": "^5.7.3",
       },
     },
     "packages/design-system": {
@@ -259,6 +307,14 @@
     "@exodus/bytes": ["@exodus/bytes@1.16.0", "", { "peerDependencies": { "@noble/hashes": "^1.8.0 || ^2.0.0" }, "optionalPeers": ["@noble/hashes"] }, "sha512-IcpW84uEn3N7ETtNZMlxKhfl6Pec8rUNGOTBtWbK1FKhJxIFAptZyVrvVRVBimAJxJCgc3PxepxkdWWG4DVzfA=="],
 
     "@experience-platform/api": ["@experience-platform/api@workspace:apps/api"],
+
+    "@experience-platform/avatar-assets": ["@experience-platform/avatar-assets@workspace:packages/avatar-assets"],
+
+    "@experience-platform/avatar-config": ["@experience-platform/avatar-config@workspace:packages/avatar-config"],
+
+    "@experience-platform/avatar-engine": ["@experience-platform/avatar-engine@workspace:packages/avatar-engine"],
+
+    "@experience-platform/avatar-types": ["@experience-platform/avatar-types@workspace:packages/avatar-types"],
 
     "@experience-platform/design-system": ["@experience-platform/design-system@workspace:packages/design-system"],
 

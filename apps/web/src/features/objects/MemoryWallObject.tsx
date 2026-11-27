@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useEffect } from 'react';
 import * as THREE from 'three';
 import { RigidBody } from '@react-three/rapier';
 import type { SceneObject, MemoryWallContent } from '@experience-platform/scene-schema';
@@ -84,6 +84,12 @@ export function MemoryWallObject({ object, selected, onClick }: MemoryWallObject
     () => createTitleBannerTexture(content.wallTitle),
     [content.wallTitle]
   );
+
+  useEffect(() => {
+    return () => {
+      titleTexture.dispose();
+    };
+  }, [titleTexture]);
 
   const { position, rotation, scale } = object.transform;
 

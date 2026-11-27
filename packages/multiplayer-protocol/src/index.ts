@@ -12,6 +12,8 @@ export enum MultiplayerMessageType {
   MOVE_INPUT = 'move_input',
   SEND_CHAT = 'send_chat',
   INTERACT = 'interact',
+  UPDATE_AVATAR = 'update_avatar',
+  VOICE_STATE = 'voice_state',
   PING = 'ping',
 
   // Server -> Client
@@ -55,6 +57,18 @@ export const JoinAuthPayloadSchema = z.object({
 });
 export type JoinAuthPayload = z.infer<typeof JoinAuthPayloadSchema>;
 
+export const UpdateAvatarPayloadSchema = z.object({
+  avatarConfig: z.record(z.any()),
+});
+export type UpdateAvatarPayload = {
+  avatarConfig: AvatarConfig;
+};
+
+export const VoiceStatePayloadSchema = z.object({
+  isSpeaking: z.boolean(),
+});
+export type VoiceStatePayload = z.infer<typeof VoiceStatePayloadSchema>;
+
 // Server DTOs
 export interface PlayerStateDTO {
   sessionId: string;
@@ -64,6 +78,7 @@ export interface PlayerStateDTO {
   position: Coordinate3D;
   rotation: Coordinate3D;
   animationState: string;
+  isSpeaking?: boolean;
   lastUpdated: number;
 }
 

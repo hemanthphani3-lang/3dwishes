@@ -4,6 +4,7 @@ import { PlayerController } from './physics/PlayerController';
 import { InteractionRaycaster } from './interaction/InteractionRaycaster';
 import { EnvironmentLights } from './EnvironmentLights';
 import { MemoryMuseumShell } from '../templates/MemoryMuseumShell';
+import { LightingRig } from '../templates/LightingRig';
 import { SceneObjectRenderer } from '../objects/SceneObjectRenderer';
 
 /**
@@ -265,6 +266,7 @@ export function MemoryMuseumArena({
     <>
       {/* Environment Lighting & Background */}
       <EnvironmentLights environment={activeScene.environment} />
+      <LightingRig />
 
       {/* Architectural Museum Shell (Room, walls, columns, colliders) */}
       <MemoryMuseumShell />

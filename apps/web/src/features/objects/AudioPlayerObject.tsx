@@ -55,8 +55,15 @@ function playAntiqueChime(audioCtx: AudioContext): () => void {
   };
 }
 
+const _audioWorldPos = new THREE.Vector3();
+
 export function AudioPlayerObject({ object, selected, onClick }: AudioPlayerObjectProps) {
-  const content = object.content as unknown as AudioPlayerContent & { audioUrl?: string; audioAssetId?: string; assetId?: string };
+  const content = object.content as unknown as AudioPlayerContent & {
+    audioUrl?: string;
+    audioAssetId?: string;
+    assetId?: string;
+    volume?: number;
+  };
   const [isPlaying, setIsPlaying] = useState(content.autoPlay || false);
 
   const expMatch =
@@ -77,6 +84,7 @@ export function AudioPlayerObject({ object, selected, onClick }: AudioPlayerObje
   }
 
   const vinylRef = useRef<THREE.Group>(null);
+  const audioContainerRef = useRef<THREE.Group>(null);
   const toneArmRef = useRef<THREE.Group>(null);
   const soundWaveRef = useRef<THREE.Mesh>(null);
   const acousticPulseRef = useRef<THREE.Group>(null);
@@ -144,8 +152,8 @@ export function AudioPlayerObject({ object, selected, onClick }: AudioPlayerObje
     };
   }, []);
 
-  // Animate turntable spinning, tonearm position, and soundwave pulses
-  useFrame((_, delta) => {
+  // Animate turntable spinning, tonearm position, soundwave pulses, and compute spatial distance attenuation
+  useFrame(({ camera }, delta) => {
     if (vinylRef.current && isPlaying) {
       vinylRef.current.rotation.y += delta * 3.2;
     }
@@ -178,6 +186,28 @@ export function AudioPlayerObject({ object, selected, onClick }: AudioPlayerObje
         acousticPulseRef.current.visible = false;
       }
     }
+
+    // Spatial inverse-distance volume attenuation
+    if (audioRef.current && isPlaying && audioContainerRef.current) {
+      audioContainerRef.current.getWorldPosition(_audioWorldPos);
+      const camPos = camera.position;
+      const dist = _audioWorldPos.distanceTo(camPos);
+      const maxDist = content.attenuationRange || 15;
+      const minDist = 2;
+      const baseVol = typeof content.volume === 'number' ? content.volume : 1.0;
+
+      let gain = 0;
+      if (dist <= minDist) {
+        gain = baseVol;
+      } else if (dist < maxDist) {
+        const factor = 1 - (dist - minDist) / (maxDist - minDist);
+        gain = baseVol * Math.max(0, Math.min(1, factor));
+      } else {
+        gain = 0;
+      }
+
+      audioRef.current.volume = gain;
+    }
   });
 
   const { position, rotation, scale } = object.transform;
@@ -191,6 +221,7 @@ export function AudioPlayerObject({ object, selected, onClick }: AudioPlayerObje
       scale={scale}
     >
       <group
+        ref={audioContainerRef}
         onClick={(e) => {
           e.stopPropagation();
           setIsPlaying((prev) => !prev);

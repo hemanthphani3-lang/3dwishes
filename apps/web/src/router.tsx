@@ -14,7 +14,9 @@ import { EngineSandboxPage } from './pages/EngineSandboxPage';
 import { CreatorStudioPage } from './pages/CreatorStudioPage';
 import { VisitorExperiencePage } from './pages/VisitorExperiencePage';
 import { JoinExperiencePage } from './pages/JoinExperiencePage';
+import { AvatarStudioPage } from './pages/AvatarStudioPage';
 import { NotFoundPage } from './pages/NotFoundPage';
+
 
 export function AppRoutes() {
   return (
@@ -81,6 +83,24 @@ export function AppRoutes() {
         element={
           <ProtectedRoute>
             <CreatorStudioPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/creator/:experienceId"
+        element={
+          <ProtectedRoute>
+            <CreatorStudioPage />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Avatar Studio */}
+      <Route
+        path="/avatar-studio"
+        element={
+          <ProtectedRoute>
+            <AvatarStudioPage />
           </ProtectedRoute>
         }
       />

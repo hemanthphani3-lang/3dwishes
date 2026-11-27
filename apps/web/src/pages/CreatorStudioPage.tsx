@@ -7,7 +7,10 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import type { SceneData } from '@experience-platform/scene-schema';
-import { defaultMemoryMuseumScene } from '@experience-platform/template-memory-museum';
+import {
+  defaultMemoryMuseumScene,
+  fullMuseumFlagshipScene,
+} from '@experience-platform/template-memory-museum';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useStudioStore } from '../features/studio/useStudioStore';
 import { StudioToolbar } from '../features/studio/StudioToolbar';
@@ -16,6 +19,7 @@ import { ObjectLibraryDrawer } from '../features/studio/ObjectLibraryDrawer';
 import { PropertiesInspector } from '../features/studio/PropertiesInspector';
 import { AssetManagerDrawer } from '../features/studio/AssetManagerDrawer';
 import { EnvironmentSettingsDrawer } from '../features/studio/EnvironmentSettingsDrawer';
+import { MobileStudioDrawer } from '../features/studio/MobileStudioDrawer';
 import { Spinner, Alert, Button } from '../components/ui';
 
 export function CreatorStudioPage() {
@@ -44,6 +48,16 @@ export function CreatorStudioPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [localBackupAvailable, setLocalBackupAvailable] = useState<SceneData | null>(null);
+  const [isMobile, setIsMobile] = useState(false);
+
+  useEffect(() => {
+    const checkMobile = () => {
+      setIsMobile(window.innerWidth <= 768);
+    };
+    checkMobile();
+    window.addEventListener('resize', checkMobile);
+    return () => window.removeEventListener('resize', checkMobile);
+  }, []);
 
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -60,7 +74,7 @@ export function CreatorStudioPage() {
 
         if (experienceId === 'demo' || experienceId === 'preview') {
           if (isMounted) {
-            initStudio(experienceId, 'Memory Museum Studio', defaultMemoryMuseumScene);
+            initStudio(experienceId, 'Memory Museum Flagship Studio', fullMuseumFlagshipScene || defaultMemoryMuseumScene);
             setIsLoading(false);
           }
           return;
@@ -383,10 +397,10 @@ export function CreatorStudioPage() {
           )}
         </div>
 
-        {/* Collapsible Right Sidebar Drawer */}
-        {!isPreviewMode && (
+        {/* Desktop Collapsible Right Sidebar Drawer */}
+        {!isPreviewMode && !isMobile && (
           <aside
-            className={`shrink-0 transition-all duration-300 ease-in-out border-l border-ivory-200 bg-ivory-50 flex flex-col z-20 shadow-lg ${
+            className={`shrink-0 transition-all duration-300 ease-in-out border-l border-ivory-200 bg-ivory-50 hidden md:flex flex-col z-20 shadow-lg ${
               isSidebarOpen ? 'w-80 md:w-96' : 'w-0 border-l-0 overflow-hidden'
             }`}
           >
@@ -401,27 +415,50 @@ export function CreatorStudioPage() {
           </aside>
         )}
 
-        {/* Floating Sidebar Toggle Button */}
+        {/* Mobile Responsive Bottom Sheet Drawer */}
+        {!isPreviewMode && isMobile && (
+          <MobileStudioDrawer
+            isOpen={isSidebarOpen}
+            onClose={() => toggleSidebar(false)}
+          />
+        )}
+
+        {/* Floating Sidebar Toggle Button (Desktop & Mobile) */}
         {!isPreviewMode &&
-          (isSidebarOpen ? (
-            <button
-              type="button"
-              onClick={() => toggleSidebar(false)}
-              title="Collapse Panel"
-              className="absolute top-4 right-[20.5rem] md:right-[24.5rem] z-30 p-2 bg-white/95 hover:bg-white text-neutral-700 hover:text-neutral-900 border border-ivory-300 rounded-lg shadow-md backdrop-blur-sm transition-all cursor-pointer"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
+          (!isMobile ? (
+            isSidebarOpen ? (
+              <button
+                type="button"
+                onClick={() => toggleSidebar(false)}
+                title="Collapse Panel"
+                className="hidden md:block absolute top-4 right-[20.5rem] md:right-[24.5rem] z-30 p-2 bg-white/95 hover:bg-white text-neutral-700 hover:text-neutral-900 border border-ivory-300 rounded-lg shadow-md backdrop-blur-sm transition-all cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => toggleSidebar(true)}
+                title="Expand Panel"
+                className="hidden md:flex absolute top-4 right-4 z-30 items-center gap-1.5 px-3 py-2 bg-white/95 hover:bg-white text-neutral-800 font-semibold text-xs border border-ivory-300 rounded-xl shadow-lg backdrop-blur-sm transition-all cursor-pointer hover:border-terracotta-400"
+              >
+                <ChevronLeft className="w-4 h-4 text-terracotta-700" />
+                <span>Expand Panel</span>
+              </button>
+            )
           ) : (
-            <button
-              type="button"
-              onClick={() => toggleSidebar(true)}
-              title="Expand Panel"
-              className="absolute top-4 right-4 z-30 flex items-center gap-1.5 px-3 py-2 bg-white/95 hover:bg-white text-neutral-800 font-semibold text-xs border border-ivory-300 rounded-xl shadow-lg backdrop-blur-sm transition-all cursor-pointer hover:border-terracotta-400"
-            >
-              <ChevronLeft className="w-4 h-4 text-terracotta-700" />
-              <span>Expand Panel</span>
-            </button>
+            /* Mobile Floating Studio Panel Trigger Button */
+            !isSidebarOpen && (
+              <button
+                type="button"
+                onClick={() => toggleSidebar(true)}
+                title="Open Studio Panel"
+                className="md:hidden absolute bottom-6 right-6 z-30 flex items-center gap-2 px-4 py-3 bg-terracotta-600 hover:bg-terracotta-700 text-white font-semibold text-xs rounded-full shadow-2xl border border-white/20 active:scale-95 transition-all cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4 rotate-90" />
+                <span>Studio Panel</span>
+              </button>
+            )
           ))}
       </div>
     </div>

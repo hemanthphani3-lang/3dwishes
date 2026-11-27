@@ -12,6 +12,10 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@experience-platform/avatar-assets": "workspace:*",
+    "@experience-platform/avatar-config": "workspace:*",
+    "@experience-platform/avatar-engine": "workspace:*",
+    "@experience-platform/avatar-types": "workspace:*",
     "@experience-platform/design-system": "workspace:*",
     "@experience-platform/multiplayer-protocol": "workspace:*",
     "@experience-platform/scene-schema": "workspace:*",

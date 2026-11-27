@@ -15,8 +15,11 @@ import {
   AlertCircle,
   HelpCircle,
   Eye,
+  Mic,
+  MicOff,
 } from 'lucide-react';
 import type { SceneData, SceneObject } from '@experience-platform/scene-schema';
+import type { AvatarConfig } from '@experience-platform/shared-types';
 import { EnvironmentLights } from '../features/engine/EnvironmentLights';
 import { MemoryMuseumShell } from '../features/templates/MemoryMuseumShell';
 import { SceneObjectRenderer } from '../features/objects/SceneObjectRenderer';
@@ -29,6 +32,12 @@ import { queueInteract } from '../features/engine/input/inputState';
 import { useMultiplayerClient } from '../features/multiplayer/useMultiplayerClient';
 import { RemotePlayerAvatar } from '../features/multiplayer/RemotePlayerAvatar';
 import { MultiplayerChatDrawer } from '../features/multiplayer/MultiplayerChatDrawer';
+import { AvatarCustomizerModal } from '../features/avatars/AvatarCustomizerModal';
+import { useProximityVoice } from '../features/voice/useProximityVoice';
+import { PerformanceMonitor } from '../features/viewport/PerformanceMonitor';
+import { TouchControlsOverlay } from '../features/viewport/TouchControlsOverlay';
+import { OrientationPromptOverlay } from '../features/viewport/OrientationPromptOverlay';
+import { LightingRig } from '../features/templates/LightingRig';
 
 interface PublicExperienceData {
   experience: {
@@ -69,11 +78,11 @@ export function VisitorExperiencePage() {
   // Exhibit inspection
   const [inspectedObject, setInspectedObject] = useState<SceneObject | null>(null);
 
-  // Engine store state
   const focusedInteractable = useEngineStore((s) => s.focusedInteractable);
   const lastInteraction = useEngineStore((s) => s.lastInteraction);
   const clearLastInteraction = useEngineStore((s) => s.clearLastInteraction);
   const isPointerLocked = useEngineStore((s) => s.isPointerLocked);
+  const isTouchDevice = useEngineStore((s) => s.isTouchDevice);
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Hook desktop keyboard (WASD/arrows/space) and mouse listeners
@@ -92,14 +101,36 @@ export function VisitorExperiencePage() {
     return `Visitor ${Math.floor(1000 + Math.random() * 9000)}`;
   });
 
+  const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false);
+  const [localAvatarConfig, setLocalAvatarConfig] = useState<AvatarConfig | undefined>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const stored = sessionStorage.getItem('visitor_avatar_config');
+        if (stored) return JSON.parse(stored);
+      } catch {}
+    }
+    return undefined;
+  });
+
   const effectiveDisplayName =
     profile?.displayName ||
     session?.user?.user_metadata?.display_name ||
     guestFallbackName;
 
   const effectiveAvatarConfig =
+    localAvatarConfig ||
     profile?.avatarConfig ||
     session?.user?.user_metadata?.avatar_config;
+
+  const [mutedSessionIds, setMutedSessionIds] = useState<Set<string>>(new Set());
+  const handleToggleMutePlayer = (sessionId: string) => {
+    setMutedSessionIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(sessionId)) next.delete(sessionId);
+      else next.add(sessionId);
+      return next;
+    });
+  };
 
   // Authoritative multiplayer synchronization client
   const {
@@ -109,6 +140,8 @@ export function VisitorExperiencePage() {
     sendMovement,
     sendChat,
     sendInteraction,
+    sendAvatarUpdate,
+    sendVoiceState,
   } = useMultiplayerClient({
     experienceId,
     authToken: session?.access_token,
@@ -116,6 +149,33 @@ export function VisitorExperiencePage() {
     avatarConfig: effectiveAvatarConfig,
     enabled: Boolean(experienceId && data && isAuthInitialized),
   });
+
+  // Opt-in proximity voice chat with local VAD speaking detection
+  const {
+    isVoiceActive,
+    isMuted: isVoiceMuted,
+    isSpeaking: isLocalSpeaking,
+    toggleVoice,
+    toggleMute: toggleVoiceMute,
+  } = useProximityVoice({
+    experienceId,
+    authToken: session?.access_token,
+    guestName: effectiveDisplayName,
+    onVoiceStateChange: (isSpeaking) => {
+      sendVoiceState(isSpeaking);
+    },
+    mutedSessionIds,
+  });
+
+  const handleSaveAvatar = (newConfig: AvatarConfig) => {
+    setLocalAvatarConfig(newConfig);
+    if (typeof window !== 'undefined') {
+      try {
+        sessionStorage.setItem('visitor_avatar_config', JSON.stringify(newConfig));
+      } catch {}
+    }
+    sendAvatarUpdate(newConfig);
+  };
 
   // Initialize guest session ID in sessionStorage
   useEffect(() => {
@@ -231,6 +291,9 @@ export function VisitorExperiencePage() {
   const sceneData = currentVersion.sceneData;
 
   const handleContainerClick = () => {
+    if (isAvatarModalOpen || inspectedObject || showHelp) return;
+    const isTouch = isTouchDevice || (typeof window !== 'undefined' && window.innerWidth <= 768);
+    if (isTouch) return;
     const canvas = containerRef.current?.querySelector('canvas');
     if (canvas && typeof canvas.requestPointerLock === 'function' && !document.pointerLockElement) {
       canvas.requestPointerLock();
@@ -250,9 +313,13 @@ export function VisitorExperiencePage() {
         className="w-full h-full"
       >
         <Suspense fallback={null}>
+          {/* Dynamic Resolution Scaling & GPU Performance Monitor */}
+          <PerformanceMonitor lowFpsThreshold={28} minDpr={0.85} enableDRS={true} />
+
           <Physics gravity={[0, -18, 0]} timeStep={1 / 60}>
             {/* Lighting based on published scene */}
             <EnvironmentLights environment={sceneData.environment} />
+            <LightingRig />
 
             {/* Architectural shell */}
             <MemoryMuseumShell />
@@ -314,8 +381,9 @@ export function VisitorExperiencePage() {
           </div>
         </div>
 
-        {/* Action Controls */}
-        <div className="pointer-events-auto flex items-center gap-2 bg-white/90 backdrop-blur-md p-1.5 rounded-2xl border border-ivory-200 shadow-lg">
+        {/* Action Controls (Desktop only - mobile touch uses Quick Action Bar) */}
+        {!isTouchDevice && (
+          <div className="pointer-events-auto flex items-center gap-2 bg-white/90 backdrop-blur-md p-1.5 rounded-2xl border border-ivory-200 shadow-lg">
           {/* Share Button */}
           <button
             type="button"
@@ -332,6 +400,57 @@ export function VisitorExperiencePage() {
               <>
                 <Share2 className="w-4 h-4" />
                 <span className="hidden sm:inline">Share</span>
+              </>
+            )}
+          </button>
+
+          {/* Avatar Customizer Button */}
+          <button
+            type="button"
+            onClick={() => setIsAvatarModalOpen(true)}
+            className="p-2 rounded-xl text-neutral-600 hover:text-neutral-900 hover:bg-ivory-100 transition-colors flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
+            title="Customize 3D Persona & Avatar"
+          >
+            <Sparkles className="w-4 h-4 text-amber-500" />
+            <span className="hidden md:inline">Avatar</span>
+          </button>
+
+          {/* Proximity Voice Toggle Button */}
+          <button
+            type="button"
+            onClick={isVoiceActive ? toggleVoiceMute : toggleVoice}
+            className={`p-2 rounded-xl transition-colors flex items-center gap-1.5 text-xs font-semibold cursor-pointer ${
+              isVoiceActive
+                ? isVoiceMuted
+                  ? 'text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200'
+                  : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200'
+                : 'text-neutral-600 hover:text-neutral-900 hover:bg-ivory-100'
+            }`}
+            title={
+              isVoiceActive
+                ? isVoiceMuted
+                  ? 'Microphone muted (Click to unmute)'
+                  : 'Microphone live (Click to mute)'
+                : 'Join proximity voice chat'
+            }
+          >
+            {isVoiceActive ? (
+              isVoiceMuted ? (
+                <>
+                  <MicOff className="w-4 h-4 text-amber-600" />
+                  <span className="hidden md:inline text-amber-700">Muted</span>
+                </>
+              ) : (
+                <>
+                  <Mic className={`w-4 h-4 text-emerald-600 ${isLocalSpeaking ? 'animate-bounce' : ''}`} />
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  <span className="hidden md:inline text-emerald-700">Voice On</span>
+                </>
+              )
+            ) : (
+              <>
+                <MicOff className="w-4 h-4 text-neutral-400" />
+                <span className="hidden md:inline">Voice</span>
               </>
             )}
           </button>
@@ -366,6 +485,7 @@ export function VisitorExperiencePage() {
             <HelpCircle className="w-4 h-4" />
           </button>
         </div>
+      )}
       </header>
 
       {/* Reticle & Proximity Tooltip */}
@@ -392,9 +512,9 @@ export function VisitorExperiencePage() {
         </div>
       </div>
 
-      {/* Bottom Hint Banner */}
-      {!isPointerLocked && (
-        <div className="absolute bottom-5 inset-x-0 pointer-events-none flex justify-center z-20">
+      {/* Bottom Hint Banner (Desktop only) */}
+      {!isPointerLocked && !isTouchDevice && (
+        <div className="hidden md:flex absolute bottom-5 inset-x-0 pointer-events-none justify-center z-20">
           <div className="pointer-events-auto px-4 py-2 rounded-full bg-neutral-900/85 backdrop-blur-md text-white text-xs shadow-lg flex items-center gap-3">
             <span>Click to enter museum walkthrough</span>
             <div className="h-3 w-px bg-white/30" />
@@ -480,7 +600,37 @@ export function VisitorExperiencePage() {
         curatorDisplayName={creator.displayName}
         isOpen={isChatOpen}
         onToggle={() => setIsChatOpen(!isChatOpen)}
+        mutedSessionIds={mutedSessionIds}
+        onToggleMutePlayer={handleToggleMutePlayer}
       />
+
+      {/* In-Experience 3D Avatar Customizer Modal */}
+      <AvatarCustomizerModal
+        isOpen={isAvatarModalOpen}
+        onClose={() => setIsAvatarModalOpen(false)}
+        currentConfig={effectiveAvatarConfig}
+        onSave={handleSaveAvatar}
+        isCurator={Boolean(session?.user?.id && creator.id === session.user.id)}
+      />
+
+      {/* Mobile Touch Ergonomics Overlay (Dual-zone joystick, touch look, contextual FAB) */}
+      <TouchControlsOverlay
+        onInteract={() => {
+          if (focusedInteractable) {
+            queueInteract();
+          }
+        }}
+        isChatOpen={isChatOpen}
+        onToggleChat={() => setIsChatOpen(!isChatOpen)}
+        isVoiceActive={isVoiceActive}
+        isVoiceMuted={isVoiceMuted}
+        isSpeaking={isLocalSpeaking}
+        onToggleVoice={isVoiceActive ? toggleVoiceMute : toggleVoice}
+        onOpenAvatarModal={() => setIsAvatarModalOpen(true)}
+      />
+
+      {/* Landscape Console Orientation Prompt (Encourages Free Fire / BGMI horizontal mode) */}
+      <OrientationPromptOverlay />
     </div>
   );
 }

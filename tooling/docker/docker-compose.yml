@@ -1,0 +1,45 @@
+version: '3.8'
+
+services:
+  api:
+    build:
+      context: ../..
+      dockerfile: tooling/docker/Dockerfile.api
+    container_name: experience-api
+    restart: unless-stopped
+    ports:
+      - '4000:4000'
+    environment:
+      - PORT=4000
+      - NODE_ENV=production
+      - WEB_BASE_URL=${WEB_BASE_URL:-http://localhost:5173}
+      - SUPABASE_URL=${SUPABASE_URL}
+      - SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}
+      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}
+      - LIVEKIT_API_KEY=${LIVEKIT_API_KEY}
+      - LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET}
+      - LIVEKIT_URL=${LIVEKIT_URL}
+    healthcheck:
+      test: ['CMD', 'wget', '--spider', '-q', 'http://localhost:4000/health']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  multiplayer:
+    build:
+      context: ../..
+      dockerfile: tooling/docker/Dockerfile.multiplayer
+    container_name: experience-multiplayer
+    restart: unless-stopped
+    ports:
+      - '2567:2567'
+    environment:
+      - MULTIPLAYER_PORT=2567
+      - NODE_ENV=production
+      - SUPABASE_URL=${SUPABASE_URL}
+      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}
+    healthcheck:
+      test: ['CMD', 'wget', '--spider', '-q', 'http://localhost:2567/health']
+      interval: 20s
+      timeout: 3s
+      retries: 3

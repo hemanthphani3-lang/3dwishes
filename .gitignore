@@ -49,3 +49,12 @@ Thumbs.db
 *.njsproj
 *.sln
 *.sw?
+
+# Blender backups & Python cache
+*.blend1
+__pycache__/
+*.pyc
+
+# Local runtime uploads
+apps/api/uploads/
+

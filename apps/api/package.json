@@ -13,6 +13,8 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@experience-platform/avatar-assets": "workspace:*",
+    "@experience-platform/avatar-types": "workspace:*",
     "@experience-platform/scene-schema": "workspace:*",
     "@experience-platform/shared-types": "workspace:*",
     "@experience-platform/validation": "workspace:*",

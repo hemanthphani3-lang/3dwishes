@@ -403,6 +403,15 @@ export function PhotoFrameObject({ object, experienceId: propExpId, selected, on
     }
   }, [targetMediaUrl, isVideo, content.assetId, content.assetUrl, effectiveExpId]);
 
+  // Clean up WebGL texture to prevent GPU memory leak on mobile / scene changes
+  useEffect(() => {
+    return () => {
+      if (mediaTexture) {
+        mediaTexture.dispose();
+      }
+    };
+  }, [mediaTexture]);
+
   const { position, rotation, scale } = object.transform;
   const hasDescription = Boolean(content.description && content.description.trim().length > 0);
 

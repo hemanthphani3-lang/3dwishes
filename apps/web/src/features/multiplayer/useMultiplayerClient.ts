@@ -318,6 +318,35 @@ export function useMultiplayerClient({
     );
   }, []);
 
+  // Send avatar configuration update
+  const sendAvatarUpdate = useCallback((newAvatarConfig: AvatarConfig) => {
+    avatarConfigRef.current = newAvatarConfig;
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
+
+    wsRef.current.send(
+      JSON.stringify({
+        type: MultiplayerMessageType.UPDATE_AVATAR,
+        payload: {
+          avatarConfig: newAvatarConfig,
+        },
+      })
+    );
+  }, []);
+
+  // Send voice speaking state (halo indicator)
+  const sendVoiceState = useCallback((isSpeaking: boolean) => {
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
+
+    wsRef.current.send(
+      JSON.stringify({
+        type: MultiplayerMessageType.VOICE_STATE,
+        payload: {
+          isSpeaking,
+        },
+      })
+    );
+  }, []);
+
   return {
     connectionStatus,
     localSessionId,
@@ -328,5 +357,7 @@ export function useMultiplayerClient({
     sendMovement,
     sendChat,
     sendInteraction,
+    sendAvatarUpdate,
+    sendVoiceState,
   };
 }
