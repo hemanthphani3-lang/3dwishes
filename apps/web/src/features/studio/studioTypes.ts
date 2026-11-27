@@ -40,6 +40,7 @@ export interface StudioState {
   rotationSnap: number; // 0 (free), 15, 45, 90 (deg)
   isDraggingGizmo: boolean;
   isPreviewMode: boolean; // First-person preview mode toggle
+  studioNavMode: 'avatar' | 'orbit'; // Creator movement mode
 
   // Sidebars
   activeTab: StudioSidebarTab;
@@ -63,6 +64,7 @@ export interface StudioState {
   setRotationSnap: (snap: number) => void;
   setIsDraggingGizmo: (isDragging: boolean) => void;
   setIsPreviewMode: (isPreview: boolean) => void;
+  setStudioNavMode: (mode: 'avatar' | 'orbit') => void;
   setActiveTab: (tab: StudioSidebarTab) => void;
   toggleSidebar: (open?: boolean) => void;
 

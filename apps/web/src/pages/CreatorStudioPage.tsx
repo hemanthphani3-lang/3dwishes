@@ -347,7 +347,7 @@ export function CreatorStudioPage() {
       {/* Main Studio Viewport & Sidebars */}
       <div className="flex-1 flex relative overflow-hidden">
         {/* 3D Canvas Viewport */}
-        <div className="flex-1 h-full relative">
+        <div className="flex-1 min-w-0 h-full relative">
           <StudioViewport />
 
           {/* Floating Preview Mode Banner */}
@@ -374,7 +374,7 @@ export function CreatorStudioPage() {
         {/* Collapsible Right Sidebar Drawer */}
         {!isPreviewMode && (
           <aside
-            className={`transition-all duration-300 ease-in-out border-l border-ivory-200 bg-ivory-50 flex flex-col z-20 shadow-lg ${
+            className={`shrink-0 transition-all duration-300 ease-in-out border-l border-ivory-200 bg-ivory-50 flex flex-col z-20 shadow-lg ${
               isSidebarOpen ? 'w-80 md:w-96' : 'w-0 border-l-0 overflow-hidden'
             }`}
           >
@@ -390,20 +390,27 @@ export function CreatorStudioPage() {
         )}
 
         {/* Floating Sidebar Toggle Button */}
-        {!isPreviewMode && (
-          <button
-            type="button"
-            onClick={() => toggleSidebar()}
-            title={isSidebarOpen ? 'Collapse Panel' : 'Expand Panel'}
-            className="absolute top-4 right-4 z-30 p-2 bg-white/90 hover:bg-white text-neutral-700 hover:text-neutral-900 border border-ivory-200 rounded-lg shadow-md backdrop-blur-sm transition-all"
-          >
-            {isSidebarOpen ? (
+        {!isPreviewMode &&
+          (isSidebarOpen ? (
+            <button
+              type="button"
+              onClick={() => toggleSidebar(false)}
+              title="Collapse Panel"
+              className="absolute top-4 right-[20.5rem] md:right-[24.5rem] z-30 p-2 bg-white/95 hover:bg-white text-neutral-700 hover:text-neutral-900 border border-ivory-300 rounded-lg shadow-md backdrop-blur-sm transition-all cursor-pointer"
+            >
               <ChevronRight className="w-4 h-4" />
-            ) : (
-              <ChevronLeft className="w-4 h-4" />
-            )}
-          </button>
-        )}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => toggleSidebar(true)}
+              title="Expand Panel"
+              className="absolute top-4 right-4 z-30 flex items-center gap-1.5 px-3 py-2 bg-white/95 hover:bg-white text-neutral-800 font-semibold text-xs border border-ivory-300 rounded-xl shadow-lg backdrop-blur-sm transition-all cursor-pointer hover:border-terracotta-400"
+            >
+              <ChevronLeft className="w-4 h-4 text-terracotta-700" />
+              <span>Expand Panel</span>
+            </button>
+          ))}
       </div>
     </div>
   );

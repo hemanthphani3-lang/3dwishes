@@ -30,6 +30,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   rotationSnap: 15,
   isDraggingGizmo: false,
   isPreviewMode: false,
+  studioNavMode: 'avatar',
 
   activeTab: 'library',
   isSidebarOpen: true,
@@ -49,6 +50,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       templateSlug: scene.template.slug,
       scene: JSON.parse(JSON.stringify(scene)),
       selectedObjectId: null,
+      studioNavMode: 'avatar',
       saveStatus: 'saved',
       lastSavedAt: new Date().toLocaleTimeString(),
       saveErrorMessage: null,
@@ -83,6 +85,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   setRotationSnap: (rotationSnap: number) => set({ rotationSnap }),
   setIsDraggingGizmo: (isDraggingGizmo: boolean) => set({ isDraggingGizmo }),
   setIsPreviewMode: (isPreviewMode: boolean) => set({ isPreviewMode }),
+  setStudioNavMode: (studioNavMode: 'avatar' | 'orbit') => set({ studioNavMode }),
   setActiveTab: (activeTab: StudioSidebarTab) => set({ activeTab, isSidebarOpen: true }),
   toggleSidebar: (open?: boolean) =>
     set((state) => ({ isSidebarOpen: open !== undefined ? open : !state.isSidebarOpen })),

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import { Physics } from '@react-three/rapier';
-import { Compass, Footprints } from 'lucide-react';
+import { Compass, Footprints, Eye } from 'lucide-react';
 import { EnvironmentLights } from '../engine/EnvironmentLights';
 import { MemoryMuseumShell } from '../templates/MemoryMuseumShell';
 import { SceneObjectRenderer } from '../objects/SceneObjectRenderer';
@@ -12,6 +12,7 @@ import { useDesktopInput } from '../engine/input/useDesktopInput';
 import { engineInput } from '../engine/input/inputState';
 import { StudioGizmo } from './StudioGizmo';
 import { useStudioStore } from './useStudioStore';
+import { useEngineStore } from '../../stores/useEngineStore';
 import { Spinner } from '../../components/ui';
 
 interface StudioSceneContentProps {
@@ -27,12 +28,12 @@ function StudioKeyboardNavigation({
 }: {
   controlsRef: React.RefObject<any>;
 }) {
-  const isPreviewMode = useStudioStore((s) => s.isPreviewMode);
   const isDraggingGizmo = useStudioStore((s) => s.isDraggingGizmo);
+  const studioNavMode = useStudioStore((s) => s.studioNavMode);
   const { camera } = useThree();
 
   useFrame((_, delta) => {
-    if (isPreviewMode || isDraggingGizmo) return;
+    if (isDraggingGizmo || studioNavMode !== 'orbit') return;
     const moveX = engineInput.moveX;
     const moveY = engineInput.moveY;
     if (moveX === 0 && moveY === 0) return;
@@ -71,7 +72,7 @@ function StudioSceneContent({ onDeselect }: StudioSceneContentProps) {
   const selectedObjectId = useStudioStore((s) => s.selectedObjectId);
   const selectObject = useStudioStore((s) => s.selectObject);
   const isDraggingGizmo = useStudioStore((s) => s.isDraggingGizmo);
-  const isPreviewMode = useStudioStore((s) => s.isPreviewMode);
+  const studioNavMode = useStudioStore((s) => s.studioNavMode);
   const orbitControlsRef = useRef<any>(null);
 
   if (!scene) return null;
@@ -92,7 +93,7 @@ function StudioSceneContent({ onDeselect }: StudioSceneContentProps) {
               object={obj}
               selected={obj.id === selectedObjectId}
               onSelect={(target) => {
-                if (!isDraggingGizmo && !isPreviewMode) {
+                if (!isDraggingGizmo) {
                   selectObject(target.id);
                 }
               }}
@@ -103,34 +104,33 @@ function StudioSceneContent({ onDeselect }: StudioSceneContentProps) {
         {/* Studio 3D Gizmo */}
         <StudioGizmo />
 
-        {/* First-Person Controller in Walk/Preview Mode */}
-        {isPreviewMode && (
-          <PlayerController
-            spawnPosition={scene.spawn.position}
-            spawnRotation={scene.spawn.rotation}
-          />
-        )}
+        {/* Creator Avatar & Physics Controller: Always present in 3D museum */}
+        <PlayerController
+          spawnPosition={scene.spawn.position}
+          spawnRotation={scene.spawn.rotation}
+          driveCamera={studioNavMode === 'avatar'}
+        />
       </Physics>
 
-      {/* Keyboard WASD mover for Studio Camera */}
-      {!isPreviewMode && <StudioKeyboardNavigation controlsRef={orbitControlsRef} />}
-
-      {/* Orbit Controls in Studio Mode */}
-      {!isPreviewMode && (
-        <OrbitControls
-          ref={orbitControlsRef}
-          makeDefault
-          enabled={!isDraggingGizmo}
-          dampingFactor={0.08}
-          minDistance={1.0}
-          maxDistance={45}
-          maxPolarAngle={Math.PI / 2.05}
-          target={[0, 1.6, 0]}
-        />
+      {/* Free Orbit Controls only when in Orbit View mode */}
+      {studioNavMode === 'orbit' && (
+        <>
+          <StudioKeyboardNavigation controlsRef={orbitControlsRef} />
+          <OrbitControls
+            ref={orbitControlsRef}
+            makeDefault
+            enabled={!isDraggingGizmo}
+            dampingFactor={0.08}
+            minDistance={1.0}
+            maxDistance={45}
+            maxPolarAngle={Math.PI / 2.05}
+            target={[0, 1.6, 0]}
+          />
+        </>
       )}
 
       {/* Invisible background click plane to deselect */}
-      {!isPreviewMode && !isDraggingGizmo && (
+      {!isDraggingGizmo && (
         <mesh
           rotation={[-Math.PI / 2, 0, 0]}
           position={[0, -0.01, 0]}
@@ -152,8 +152,10 @@ function StudioSceneContent({ onDeselect }: StudioSceneContentProps) {
 export function StudioViewport() {
   const scene = useStudioStore((s) => s.scene);
   const selectObject = useStudioStore((s) => s.selectObject);
-  const isPreviewMode = useStudioStore((s) => s.isPreviewMode);
-  const setIsPreviewMode = useStudioStore((s) => s.setIsPreviewMode);
+  const studioNavMode = useStudioStore((s) => s.studioNavMode);
+  const setStudioNavMode = useStudioStore((s) => s.setStudioNavMode);
+  const cameraMode = useEngineStore((s) => s.cameraMode);
+  const toggleCameraMode = useEngineStore((s) => s.toggleCameraMode);
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Hook desktop keyboard (WASD/arrows/space) and mouse listeners
@@ -167,19 +169,9 @@ export function StudioViewport() {
     );
   }
 
-  const handleContainerClick = () => {
-    if (isPreviewMode) {
-      const canvas = containerRef.current?.querySelector('canvas');
-      if (canvas && typeof canvas.requestPointerLock === 'function' && !document.pointerLockElement) {
-        canvas.requestPointerLock();
-      }
-    }
-  };
-
   return (
     <div
       ref={containerRef}
-      onClick={handleContainerClick}
       className="relative w-full h-full bg-[#1A1612] overflow-hidden select-none"
     >
       <Suspense
@@ -203,34 +195,68 @@ export function StudioViewport() {
         </Canvas>
       </Suspense>
 
-      {/* Floating Studio Navigation & Walk Mode Controls HUD */}
-      <div className="absolute bottom-4 left-4 z-20 flex items-center gap-2 bg-neutral-900/85 backdrop-blur-md px-3.5 py-2 rounded-2xl border border-white/10 text-white text-xs shadow-xl">
+      {/* Floating Studio Navigation & Avatar Walk Controls HUD */}
+      <div className="absolute bottom-4 left-4 z-20 flex flex-wrap items-center gap-2 bg-neutral-900/90 backdrop-blur-md px-3.5 py-2 rounded-2xl border border-white/10 text-white text-xs shadow-xl">
+        {/* Creator Avatar Walk Mode Button */}
         <button
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            setIsPreviewMode(!isPreviewMode);
+            setStudioNavMode('avatar');
           }}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold transition-all ${
-            isPreviewMode
-              ? 'bg-amber-600 text-white shadow-xs hover:bg-amber-700'
-              : 'bg-white/15 hover:bg-white/25 text-neutral-100'
+            studioNavMode === 'avatar'
+              ? 'bg-amber-600 text-white shadow-xs'
+              : 'bg-white/10 hover:bg-white/20 text-neutral-300'
           }`}
-          title={isPreviewMode ? 'Switch to Studio Orbit View' : 'Walk inside museum as an avatar'}
+          title="Move as Creator Avatar in museum (WASD to walk, Right-click to look)"
         >
-          {isPreviewMode ? <Footprints className="w-4 h-4 text-amber-200" /> : <Compass className="w-4 h-4 text-neutral-300" />}
-          <span>{isPreviewMode ? 'Walk Mode Active' : 'Walk Inside Museum'}</span>
+          <Footprints className="w-4 h-4 text-amber-200" />
+          <span>Creator Avatar</span>
         </button>
 
-        <span className="text-white/30">|</span>
+        {/* Orbit View Mode Button */}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setStudioNavMode('orbit');
+          }}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold transition-all ${
+            studioNavMode === 'orbit'
+              ? 'bg-amber-600 text-white shadow-xs'
+              : 'bg-white/10 hover:bg-white/20 text-neutral-300'
+          }`}
+          title="Switch to Aerial Orbit Camera"
+        >
+          <Compass className="w-4 h-4 text-neutral-300" />
+          <span>Orbit View</span>
+        </button>
 
-        <span className="text-neutral-300 font-medium hidden sm:inline text-[11px]">
-          {isPreviewMode
-            ? 'WASD: Walk • Mouse: Look • Space: Jump • Esc: Release cursor'
+        {/* 1st / 3rd Person Toggle (V key) */}
+        {studioNavMode === 'avatar' && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleCameraMode();
+            }}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl font-medium bg-white/10 hover:bg-white/20 text-neutral-200 transition-colors"
+            title="Toggle between 3rd-Person and 1st-Person Avatar View (V key)"
+          >
+            <Eye className="w-3.5 h-3.5 text-amber-300" />
+            <span>{cameraMode === 'third-person' ? '3rd Person' : '1st Person'}</span>
+          </button>
+        )}
+
+        <span className="text-white/30 hidden sm:inline">|</span>
+
+        <span className="text-neutral-300 font-medium hidden lg:inline text-[11px]">
+          {studioNavMode === 'avatar'
+            ? 'WASD: Walk • Right-click drag: Look • Scroll: Zoom • Left-click: Select & Edit • V: Camera'
             : 'WASD / Right-click: Pan & Fly • Left-click: Orbit • Scroll: Zoom'}
         </span>
       </div>
     </div>
   );
 }
-

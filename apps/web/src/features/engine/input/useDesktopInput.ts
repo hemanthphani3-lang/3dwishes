@@ -13,8 +13,10 @@ const MOUSE_SENSITIVITY = 0.0022;
 
 export function useDesktopInput(canvasContainerRef: React.RefObject<HTMLElement>) {
   const pressedKeysRef = useRef<Set<string>>(new Set());
+  const isRightMouseDownRef = useRef<boolean>(false);
   const setPointerLocked = useEngineStore((s) => s.setPointerLocked);
   const toggleCameraMode = useEngineStore((s) => s.toggleCameraMode);
+  const adjustCameraDistance = useEngineStore((s) => s.adjustCameraDistance);
 
   useEffect(() => {
     const recomputeMoveAxis = () => {
@@ -56,9 +58,38 @@ export function useDesktopInput(canvasContainerRef: React.RefObject<HTMLElement>
       recomputeMoveAxis();
     };
 
+    const handleMouseDown = (event: MouseEvent) => {
+      if (event.button === 2) {
+        isRightMouseDownRef.current = true;
+      }
+    };
+
+    const handleMouseUp = (event: MouseEvent) => {
+      if (event.button === 2) {
+        isRightMouseDownRef.current = false;
+      }
+    };
+
     const handleMouseMove = (event: MouseEvent) => {
-      if (!document.pointerLockElement) return;
-      addLookDelta(-event.movementX * MOUSE_SENSITIVITY, -event.movementY * MOUSE_SENSITIVITY);
+      const isLocked = Boolean(document.pointerLockElement);
+      const isRightDrag = isRightMouseDownRef.current || (event.buttons & 2) === 2;
+      if (isLocked || isRightDrag) {
+        addLookDelta(-event.movementX * MOUSE_SENSITIVITY, -event.movementY * MOUSE_SENSITIVITY);
+      }
+    };
+
+    const handleContextMenu = (event: MouseEvent) => {
+      const container = canvasContainerRef.current;
+      if (container && (container === event.target || container.contains(event.target as Node))) {
+        event.preventDefault();
+      }
+    };
+
+    const handleWheel = (event: WheelEvent) => {
+      const container = canvasContainerRef.current;
+      if (container && (container === event.target || container.contains(event.target as Node))) {
+        adjustCameraDistance(event.deltaY * 0.003);
+      }
     };
 
     const handlePointerLockChange = () => {
@@ -74,23 +105,32 @@ export function useDesktopInput(canvasContainerRef: React.RefObject<HTMLElement>
 
     const handleBlur = () => {
       pressedKeysRef.current.clear();
+      isRightMouseDownRef.current = false;
       resetEngineInput();
       setPointerLocked(false);
     };
 
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('mousedown', handleMouseDown);
+    window.addEventListener('mouseup', handleMouseUp);
     window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('contextmenu', handleContextMenu);
+    window.addEventListener('wheel', handleWheel, { passive: true });
     document.addEventListener('pointerlockchange', handlePointerLockChange);
     window.addEventListener('blur', handleBlur);
 
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('mousedown', handleMouseDown);
+      window.removeEventListener('mouseup', handleMouseUp);
       window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('contextmenu', handleContextMenu);
+      window.removeEventListener('wheel', handleWheel);
       document.removeEventListener('pointerlockchange', handlePointerLockChange);
       window.removeEventListener('blur', handleBlur);
       resetEngineInput();
     };
-  }, [canvasContainerRef, setPointerLocked, toggleCameraMode]);
+  }, [canvasContainerRef, setPointerLocked, toggleCameraMode, adjustCameraDistance]);
 }

@@ -1,6 +1,7 @@
 import { Image, FileText, LayoutGrid, Volume2, Sparkles, Box, Plus } from 'lucide-react';
 import type { SceneObjectType } from '@experience-platform/scene-schema';
 import { useStudioStore } from './useStudioStore';
+import { useEngineStore } from '../../stores/useEngineStore';
 
 interface ObjectCardItem {
   type: SceneObjectType;
@@ -66,11 +67,21 @@ export function ObjectLibraryDrawer() {
   const isFull = currentCount >= maxObjects;
 
   const handleAdd = (type: SceneObjectType) => {
-    // Spawn at center floor area with slight random jitter so new objects don't overlap perfectly
-    const jitterX = (Math.random() - 0.5) * 2;
-    const jitterZ = (Math.random() - 0.5) * 2;
+    // Spawn 2m in front of wherever the creator avatar is standing
+    const playerPos = useEngineStore.getState().telemetry?.position;
+    const jitterX = (Math.random() - 0.5) * 1.0;
+    const jitterZ = (Math.random() - 0.5) * 1.0;
+
+    let posX = jitterX;
+    let posZ = jitterZ;
+
+    if (playerPos && playerPos.length >= 3) {
+      posX = playerPos[0] + jitterX;
+      posZ = playerPos[2] - 2.0 + jitterZ;
+    }
+
     addObject(type, {
-      position: [jitterX, 1.5, jitterZ],
+      position: [Math.round(posX * 10) / 10, 1.5, Math.round(posZ * 10) / 10],
     });
   };
 

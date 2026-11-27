@@ -63,10 +63,13 @@ export interface EngineState {
   lastInteraction: (InteractableTarget & { timestamp: number }) | null;
   activeEnvironment: ActiveEnvironment;
   lightingPreset: LightingPreset;
+  cameraDistance: number;
 
   setGraphicsQuality: (quality: GraphicsQuality) => void;
   setCameraMode: (mode: CameraMode) => void;
   toggleCameraMode: () => void;
+  setCameraDistance: (distance: number) => void;
+  adjustCameraDistance: (delta: number) => void;
   setPointerLocked: (locked: boolean) => void;
   setTouchDevice: (isTouch: boolean) => void;
   setEngineReady: (ready: boolean) => void;
@@ -104,12 +107,18 @@ export const useEngineStore = create<EngineState>((set) => ({
   lastInteraction: null,
   activeEnvironment: 'memory-museum',
   lightingPreset: 'warm',
+  cameraDistance: 3.8,
 
   setGraphicsQuality: (graphicsQuality) => set({ graphicsQuality }),
   setCameraMode: (cameraMode) => set({ cameraMode }),
   toggleCameraMode: () =>
     set((state) => ({
       cameraMode: state.cameraMode === 'first-person' ? 'third-person' : 'first-person',
+    })),
+  setCameraDistance: (cameraDistance) => set({ cameraDistance }),
+  adjustCameraDistance: (delta) =>
+    set((state) => ({
+      cameraDistance: Math.max(1.6, Math.min(8.5, state.cameraDistance + delta)),
     })),
   setPointerLocked: (isPointerLocked) => set({ isPointerLocked }),
   setTouchDevice: (isTouchDevice) => set({ isTouchDevice }),
