@@ -12,6 +12,12 @@ export interface PhotoFrameObjectProps {
 }
 
 /**
+ * In-memory preview cache to provide instantaneous zero-latency image loading
+ * and resilience against pending server uploads or browser refreshes.
+ */
+export const localAssetPreviewCache = new Map<string, string>();
+
+/**
  * Creates an archival placeholder texture when asset is loading or missing
  */
 function createArchivalTexture(caption: string): THREE.CanvasTexture {
@@ -243,18 +249,38 @@ export function PhotoFrameObject({ object, selected, onClick }: PhotoFrameObject
     return createPlacardTexture(content.caption || '', content.description);
   }, [content.caption, content.description]);
 
-  // Resolve targetMediaUrl from direct content or from asset store lookup
+  // Resolve targetMediaUrl from local preview cache, direct content, or asset store lookup
   const storeAssets = useStudioStore((s) => s.assets);
+  const experienceId = useStudioStore((s) => s.experienceId);
   const matchingAsset = useMemo(() => {
     if (!content.assetId || content.assetId === 'placeholder-photo') return null;
     return storeAssets.find((a) => a.id === content.assetId);
   }, [content.assetId, storeAssets]);
 
-  const targetMediaUrl =
+  const cachedPreview =
+    (content.assetId && localAssetPreviewCache.get(content.assetId)) ||
+    (content.assetUrl && localAssetPreviewCache.get(content.assetUrl)) ||
+    (matchingAsset?.id && localAssetPreviewCache.get(matchingAsset.id));
+
+  let targetMediaUrl =
+    cachedPreview ||
     content.assetUrl ||
     content.imageUrl ||
     matchingAsset?.publicUrl ||
     (matchingAsset?.storagePath ? `/api/v1/experiences/${matchingAsset.experienceId}/assets/${matchingAsset.id}/raw` : undefined);
+
+  // If URL points to remote Supabase storage (where bucket is missing) or is missing,
+  // rewrite to our local raw server endpoint if we have an assetId
+  if (
+    (targetMediaUrl?.includes('supabase.co/storage') || !targetMediaUrl) &&
+    content.assetId &&
+    content.assetId !== 'placeholder-photo'
+  ) {
+    const expId = experienceId || matchingAsset?.experienceId;
+    if (expId) {
+      targetMediaUrl = `/api/v1/experiences/${expId}/assets/${content.assetId}/raw`;
+    }
+  }
 
   const isVideo =
     content.mediaType === 'video' ||
@@ -309,6 +335,26 @@ export function PhotoFrameObject({ object, selected, onClick }: PhotoFrameObject
 
       img.onerror = () => {
         if (isCancelled) return;
+
+        // Try local preview cache fallback first
+        const localFallback =
+          (content.assetId && localAssetPreviewCache.get(content.assetId)) ||
+          (content.assetUrl && localAssetPreviewCache.get(content.assetUrl));
+
+        if (localFallback && img.src !== localFallback) {
+          img.src = localFallback;
+          return;
+        }
+
+        // Try raw server endpoint fallback
+        if (experienceId && content.assetId && content.assetId !== 'placeholder-photo') {
+          const rawEndpoint = `/api/v1/experiences/${experienceId}/assets/${content.assetId}/raw`;
+          if (!img.src.includes(rawEndpoint)) {
+            img.src = rawEndpoint;
+            return;
+          }
+        }
+
         const loader = new THREE.TextureLoader();
         if (targetMediaUrl.startsWith('http') && !targetMediaUrl.includes(window.location.host)) {
           loader.crossOrigin = 'anonymous';
@@ -337,7 +383,7 @@ export function PhotoFrameObject({ object, selected, onClick }: PhotoFrameObject
         isCancelled = true;
       };
     }
-  }, [targetMediaUrl, isVideo]);
+  }, [targetMediaUrl, isVideo, content.assetId, content.assetUrl, experienceId]);
 
   const { position, rotation, scale } = object.transform;
   const hasDescription = Boolean(content.description && content.description.trim().length > 0);

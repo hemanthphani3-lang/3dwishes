@@ -101,16 +101,9 @@ assetRoutes.get('/:experienceId/assets', async (c) => {
     );
   }
 
-  const bucketName = 'experience-assets';
   const mapped = (assets ?? []).map((a) => {
-    let publicUrl = '';
-    if (a.storage_path?.startsWith('local:')) {
-      publicUrl = `/api/v1/experiences/${a.experience_id}/assets/${a.id}/raw`;
-    } else {
-      const { data } = supabase.storage.from(bucketName).getPublicUrl(a.storage_path);
-      publicUrl = data?.publicUrl || `/api/v1/experiences/${a.experience_id}/assets/${a.id}/raw`;
-    }
-
+    // Remote Supabase has no experience-assets storage bucket; always serve from local raw asset endpoint
+    const publicUrl = `/api/v1/experiences/${a.experience_id}/assets/${a.id}/raw`;
     const isVideo = a.mime_type.startsWith('video') || (a.metadata as any)?.mediaType === 'video';
     const isAudio = a.mime_type.startsWith('audio') || a.asset_type === 'audio';
     const displayType: 'image' | 'audio' | 'video' = isVideo ? 'video' : isAudio ? 'audio' : 'image';
@@ -153,11 +146,27 @@ assetRoutes.get('/:experienceId/assets/:assetId/raw', async (c) => {
 
   try {
     const files = await fs.readdir(expDir).catch(() => []);
-    const matchingFile = files.find((f) => f.startsWith(assetId));
+    let matchingFile = files.find((f) => f.startsWith(assetId) || f === assetId || f.includes(assetId));
+    let fullPath = matchingFile ? path.join(expDir, matchingFile) : '';
+
+    // If not found in experience folder, search all upload folders as fallback
     if (!matchingFile) {
+      const allDirs = await fs.readdir(UPLOADS_DIR).catch(() => []);
+      for (const d of allDirs) {
+        const subFiles = await fs.readdir(path.join(UPLOADS_DIR, d)).catch(() => []);
+        const found = subFiles.find((f) => f.startsWith(assetId) || f === assetId || f.includes(assetId));
+        if (found) {
+          matchingFile = found;
+          fullPath = path.join(UPLOADS_DIR, d, found);
+          break;
+        }
+      }
+    }
+
+    if (!matchingFile || !fullPath) {
       return c.text('Asset not found', 404);
     }
-    const fullPath = path.join(expDir, matchingFile);
+
     const stat = await fs.stat(fullPath);
     const ext = path.extname(matchingFile).replace('.', '').toLowerCase();
 
@@ -179,13 +188,18 @@ assetRoutes.get('/:experienceId/assets/:assetId/raw', async (c) => {
     const contentType = mimeMap[ext] || 'application/octet-stream';
 
     const fileBuffer = await fs.readFile(fullPath);
+    const origin = c.req.header('origin') || '*';
+
     return new Response(fileBuffer, {
       status: 200,
       headers: {
         'Content-Type': contentType,
         'Content-Length': stat.size.toString(),
-        'Access-Control-Allow-Origin': '*',
         'Cache-Control': 'public, max-age=31536000, immutable',
+        'Access-Control-Allow-Origin': origin === '*' ? '*' : origin,
+        'Access-Control-Allow-Credentials': 'true',
+        'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+        'Vary': 'Origin',
       },
     });
   } catch (err: any) {

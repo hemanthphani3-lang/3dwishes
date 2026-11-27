@@ -89,6 +89,7 @@ export function CreatorStudioPage() {
 
         const exp = json.data;
         const serverDraft = (exp.draft_scene as SceneData) || defaultMemoryMuseumScene;
+        let sceneToLoad = serverDraft;
 
         // Check local storage for newer unsaved recovery
         const localKey = `studio_draft_${experienceId}`;
@@ -98,7 +99,18 @@ export function CreatorStudioPage() {
             const parsed = JSON.parse(localSaved);
             const serverUpdated = new Date(exp.updated_at).getTime();
             if (parsed.timestamp && parsed.timestamp > serverUpdated && parsed.scene) {
-              setLocalBackupAvailable(parsed.scene);
+              sceneToLoad = parsed.scene;
+              // Immediately sync the newer draft to the server database so it's permanently stored
+              if (token) {
+                fetch(`/api/v1/experiences/${experienceId}/draft`, {
+                  method: 'PUT',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`,
+                  },
+                  body: JSON.stringify({ sceneData: parsed.scene }),
+                }).catch(() => {});
+              }
             }
           } catch {
             // Ignore corrupted local cache
@@ -106,7 +118,7 @@ export function CreatorStudioPage() {
         }
 
         if (isMounted) {
-          initStudio(exp.id, exp.title, serverDraft);
+          initStudio(exp.id, exp.title, sceneToLoad);
 
           // Fetch assets for this experience
           try {

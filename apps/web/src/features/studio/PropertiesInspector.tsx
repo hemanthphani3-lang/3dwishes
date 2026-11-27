@@ -31,6 +31,7 @@ import type {
 } from '@experience-platform/scene-schema';
 import { useStudioStore } from './useStudioStore';
 import { useAuthStore } from '../../stores/useAuthStore';
+import { localAssetPreviewCache } from '../objects/PhotoFrameObject';
 
 const FRAME_COLOR_PRESETS = [
   { label: 'Walnut', value: '#3D352E' },
@@ -198,7 +199,8 @@ export function PropertiesInspector() {
       if (res.ok && json?.success && json.data) {
         const { assetId, id, publicUrl, storagePath } = json.data;
         const realId = assetId || id;
-        const realUrl = publicUrl || storagePath;
+        const rawUrl = `/api/v1/experiences/${experienceId}/assets/${realId}/raw`;
+        const realUrl = (publicUrl && !publicUrl.includes('supabase.co/storage')) ? publicUrl : rawUrl;
 
         addAsset({
           id: realId,
@@ -257,7 +259,8 @@ export function PropertiesInspector() {
         headers: { Authorization: `Bearer ${session.access_token}` },
       });
 
-      const realUrl = publicUrl || storagePath;
+      const rawUrl = `/api/v1/experiences/${experienceId}/assets/${assetId}/raw`;
+      const realUrl = (publicUrl && !publicUrl.includes('supabase.co/storage')) ? publicUrl : rawUrl;
 
       addAsset({
         id: assetId,
@@ -291,6 +294,7 @@ export function PropertiesInspector() {
     const file = e.target.files?.[0];
     if (!file || !selectedObject) return;
 
+    const targetObjectId = selectedObject.id;
     const isVideo = file.type.startsWith('video');
     const mediaType: 'video' | 'image' = isVideo ? 'video' : 'image';
     const fallbackCaption = (selectedObject.content as any).caption || file.name.replace(/\.[^/.]+$/, '');
@@ -299,7 +303,8 @@ export function PropertiesInspector() {
     const reader = new FileReader();
     reader.onload = async () => {
       const dataUrl = reader.result as string;
-      updateObjectContent(selectedObject.id, {
+      localAssetPreviewCache.set(file.name, dataUrl);
+      updateObjectContent(targetObjectId, {
         assetId: file.name,
         assetUrl: dataUrl,
         imageUrl: dataUrl,
@@ -310,9 +315,13 @@ export function PropertiesInspector() {
 
       // 2. Upload file to server & database
       const result = await uploadAssetFile(file, file.name, file.type, mediaType);
-      if (result && selectedObject) {
+      if (result) {
+        localAssetPreviewCache.set(result.assetId, dataUrl);
+        if (result.publicUrl) {
+          localAssetPreviewCache.set(result.publicUrl, dataUrl);
+        }
         // Update object with real persistent storage URL and mark unsaved to trigger DB draft save
-        updateObjectContent(selectedObject.id, {
+        updateObjectContent(targetObjectId, {
           assetId: result.assetId,
           assetUrl: result.publicUrl,
           imageUrl: result.publicUrl,
@@ -333,12 +342,14 @@ export function PropertiesInspector() {
     const file = e.target.files?.[0];
     if (!file || !selectedObject) return;
 
+    const targetObjectId = selectedObject.id;
     const label = (selectedObject.content as any).label || (selectedObject.content as any).audioLabel || file.name.replace(/\.[^/.]+$/, '');
 
     const reader = new FileReader();
     reader.onload = async () => {
       const dataUrl = reader.result as string;
-      updateObjectContent(selectedObject.id, {
+      localAssetPreviewCache.set(file.name, dataUrl);
+      updateObjectContent(targetObjectId, {
         audioAssetId: file.name,
         audioUrl: dataUrl,
         label,
@@ -347,8 +358,12 @@ export function PropertiesInspector() {
       useStudioStore.getState().setSaveStatus('unsaved');
 
       const result = await uploadAssetFile(file, file.name, file.type, 'audio');
-      if (result && selectedObject) {
-        updateObjectContent(selectedObject.id, {
+      if (result) {
+        localAssetPreviewCache.set(result.assetId, dataUrl);
+        if (result.publicUrl) {
+          localAssetPreviewCache.set(result.publicUrl, dataUrl);
+        }
+        updateObjectContent(targetObjectId, {
           audioAssetId: result.assetId,
           audioUrl: result.publicUrl,
           label,
@@ -469,7 +484,20 @@ export function PropertiesInspector() {
             a.mimeType?.startsWith('image') ||
             a.mimeType?.startsWith('video')
         );
-        const mediaUrl = content.assetUrl || content.imageUrl;
+        const cachedPreview =
+          (content.assetId && localAssetPreviewCache.get(content.assetId)) ||
+          (content.assetUrl && localAssetPreviewCache.get(content.assetUrl));
+
+        let mediaUrl = cachedPreview || content.assetUrl || content.imageUrl;
+        if (
+          (mediaUrl?.includes('supabase.co/storage') || !mediaUrl) &&
+          content.assetId &&
+          content.assetId !== 'placeholder-photo' &&
+          experienceId
+        ) {
+          mediaUrl = `/api/v1/experiences/${experienceId}/assets/${content.assetId}/raw`;
+        }
+
         const isVideo =
           content.mediaType === 'video' ||
           (mediaUrl && /\.(mp4|webm|mov)(\?.*)?$/i.test(mediaUrl));
@@ -534,6 +562,21 @@ export function PropertiesInspector() {
                         src={mediaUrl}
                         alt={content.caption || 'Photo'}
                         className="w-full h-full object-cover"
+                        onError={(e) => {
+                          const cached =
+                            (content.assetId && localAssetPreviewCache.get(content.assetId)) ||
+                            (content.assetUrl && localAssetPreviewCache.get(content.assetUrl));
+                          if (cached && e.currentTarget.src !== cached) {
+                            e.currentTarget.src = cached;
+                            return;
+                          }
+                          if (experienceId && content.assetId && content.assetId !== 'placeholder-photo') {
+                            const raw = `/api/v1/experiences/${experienceId}/assets/${content.assetId}/raw`;
+                            if (!e.currentTarget.src.includes(raw)) {
+                              e.currentTarget.src = raw;
+                            }
+                          }
+                        }}
                       />
                     )}
                     <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase bg-black/75 text-white flex items-center gap-1 backdrop-blur-xs">
@@ -601,9 +644,14 @@ export function PropertiesInspector() {
                       const isSelectedVideo =
                         selected?.assetType === 'video' ||
                         selected?.mimeType?.startsWith('video');
+                      const rawUrl = selected ? `/api/v1/experiences/${experienceId}/assets/${selected.id}/raw` : '';
+                      const assetUrl = selected?.publicUrl && !selected.publicUrl.includes('supabase.co/storage')
+                        ? selected.publicUrl
+                        : rawUrl;
                       updateObjectContent(selectedObject.id, {
                         assetId: e.target.value,
-                        assetUrl: selected?.publicUrl || selected?.storagePath || '',
+                        assetUrl,
+                        imageUrl: assetUrl,
                         mediaType: isSelectedVideo ? 'video' : 'image',
                       });
                       useStudioStore.getState().setSaveStatus('unsaved');
