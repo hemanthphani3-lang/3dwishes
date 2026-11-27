@@ -1,0 +1,53 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "api": {
+      "root": "apps/api",
+      "framework": "hono",
+      "bindings": [
+        {
+          "type": "service",
+          "service": "multiplayer",
+          "format": "url",
+          "env": "MULTIPLAYER_URL"
+        }
+      ]
+    },
+    "multiplayer": {
+      "root": "apps/multiplayer",
+      "runtime": "node",
+      "bindings": [
+        {
+          "type": "service",
+          "service": "api",
+          "format": "url",
+          "env": "API_URL"
+        }
+      ]
+    },
+    "web": {
+      "root": "apps/web",
+      "framework": "vite"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": {
+        "service": "api"
+      }
+    },
+    {
+      "source": "/room/(.*)",
+      "destination": {
+        "service": "multiplayer"
+      }
+    },
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "web"
+      }
+    }
+  ]
+}

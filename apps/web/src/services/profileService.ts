@@ -69,7 +69,7 @@ export async function upsertUserProfile(
 }
 
 export async function requestAccountDeletion(accessToken: string): Promise<void> {
-  const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:4000';
+  const apiBase = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:4000' : '');
   const response = await fetch(`${apiBase}/api/v1/account`, {
     method: 'DELETE',
     headers: {

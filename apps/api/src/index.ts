@@ -85,3 +85,6 @@ export function main() {
     health: handleHealthCheck(),
   };
 }
+
+const app = createApiApp();
+export default app;

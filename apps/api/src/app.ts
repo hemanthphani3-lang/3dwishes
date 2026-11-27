@@ -67,6 +67,30 @@ export function createApiApp(deps: ApiAppDependencies = {}) {
   const handleHealth = async (c: any) => {
     const supabase = await checkServerSupabaseHealth();
     const mem = process.memoryUsage();
+
+    let multiplayer: { configured: boolean; reachable?: boolean; activeRooms?: number; error?: string } = {
+      configured: Boolean(process.env.MULTIPLAYER_URL),
+    };
+
+    if (process.env.MULTIPLAYER_URL) {
+      try {
+        const mpUrl = new URL('/health', process.env.MULTIPLAYER_URL);
+        const mpRes = await fetch(mpUrl, { signal: AbortSignal.timeout(2000) });
+        if (mpRes.ok) {
+          const mpData = (await mpRes.json()) as any;
+          multiplayer = {
+            configured: true,
+            reachable: true,
+            activeRooms: mpData.activeRooms,
+          };
+        } else {
+          multiplayer = { configured: true, reachable: false, error: `HTTP ${mpRes.status}` };
+        }
+      } catch (err: any) {
+        multiplayer = { configured: true, reachable: false, error: err.message };
+      }
+    }
+
     return c.json({
       status: supabase.configured && !supabase.reachable ? 'degraded' : 'ok',
       service: 'experience-platform-api',
@@ -79,6 +103,7 @@ export function createApiApp(deps: ApiAppDependencies = {}) {
         heapTotalMb: Math.round(mem.heapTotal / 1024 / 1024),
       },
       supabase,
+      multiplayer,
     });
   };
 

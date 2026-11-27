@@ -1,3 +1,4 @@
+import http from 'node:http';
 import {
   MultiplayerMessageType,
   type MoveInputPayload,
@@ -18,6 +19,30 @@ const PORT = Number(process.env.MULTIPLAYER_PORT) || 2567;
 const activeRooms = new Map<string, ExperienceRoom>();
 
 /**
+ * Fetch authoritative experience configuration from API service if bound
+ */
+async function syncExperienceConfigFromApi(experienceId: string, room: ExperienceRoom) {
+  if (!process.env.API_URL) return;
+  try {
+    const targetUrl = new URL(`/api/v1/experiences/${experienceId}/public`, process.env.API_URL);
+    const res = await fetch(targetUrl);
+    if (res.ok) {
+      const payload = (await res.json()) as any;
+      if (payload?.data) {
+        if (typeof payload.data.max_visitors === 'number') {
+          room.state.maxVisitors = payload.data.max_visitors;
+        }
+        if (typeof payload.data.voice_enabled === 'boolean') {
+          room.state.voiceEnabled = payload.data.voice_enabled;
+        }
+      }
+    }
+  } catch (err: any) {
+    console.warn(`[MultiplayerServer] Could not query bound API service (${process.env.API_URL}):`, err.message);
+  }
+}
+
+/**
  * Get or provision an authoritative ExperienceRoom
  */
 function getOrCreateRoom(experienceId: string, maxVisitors = 20): ExperienceRoom {
@@ -30,6 +55,7 @@ function getOrCreateRoom(experienceId: string, maxVisitors = 20): ExperienceRoom
     });
     activeRooms.set(experienceId, room);
     console.log(`[MultiplayerServer] Created new room for experience: ${experienceId} (capacity: ${maxVisitors})`);
+    void syncExperienceConfigFromApi(experienceId, room);
   }
   return room;
 }
@@ -50,8 +76,10 @@ declare const Bun: {
   serve: <T>(options: any) => any;
 };
 
-// Start Bun native WebSocket Server
-export const server = Bun.serve<WebSocketData>({
+export let server: any;
+
+if (typeof Bun !== 'undefined') {
+  server = Bun.serve<WebSocketData>({
   port: PORT,
   fetch(req: Request, serverInstance: any) {
     const url = new URL(req.url);
@@ -196,5 +224,36 @@ export const server = Bun.serve<WebSocketData>({
     },
   },
 });
+  console.log(`🚀 Authoritative Multiplayer Room Server (Bun) running on ws://localhost:${PORT}`);
+} else {
+  // Node.js fallback server for health checks and API bindings
+  server = http.createServer((req, res) => {
+    const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+    if (url.pathname === '/health' || url.pathname === '/') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          status: 'ok',
+          uptime: process.uptime(),
+          activeRooms: activeRooms.size,
+          totalPlayers: Array.from(activeRooms.values()).reduce(
+            (acc, r) => acc + r.getPlayerCount(),
+            0
+          ),
+        })
+      );
+      return;
+    }
+    res.writeHead(404, { 'Content-Type': 'text/plain' });
+    res.end('Not Found');
+  });
 
-console.log(`🚀 Authoritative Multiplayer Room Server running on ws://localhost:${PORT}`);
+  if (!process.env.VERCEL) {
+    server.listen(PORT, () => {
+      console.log(`🚀 Authoritative Multiplayer Room Server (Node) running on http://localhost:${PORT}`);
+    });
+  }
+}
+
+export default server;
+
