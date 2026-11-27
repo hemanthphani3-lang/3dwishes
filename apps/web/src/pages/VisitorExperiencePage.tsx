@@ -1,0 +1,388 @@
+import { useEffect, useState, Suspense } from 'react';
+import { useParams, Link } from 'react-router-dom';
+import { Canvas } from '@react-three/fiber';
+import { Physics } from '@react-three/rapier';
+import {
+  Volume2,
+  VolumeX,
+  Share2,
+  Maximize2,
+  Minimize2,
+  Sparkles,
+  Check,
+  AlertCircle,
+  HelpCircle,
+  Eye,
+} from 'lucide-react';
+import type { SceneData, SceneObject } from '@experience-platform/scene-schema';
+import { EnvironmentLights } from '../features/engine/EnvironmentLights';
+import { MemoryMuseumShell } from '../features/templates/MemoryMuseumShell';
+import { SceneObjectRenderer } from '../features/objects/SceneObjectRenderer';
+import { PlayerController } from '../features/engine/physics/PlayerController';
+import { InteractionRaycaster } from '../features/engine/interaction/InteractionRaycaster';
+import { useEngineStore } from '../stores/useEngineStore';
+import { ExhibitInspectionModal } from '../features/visitor/ExhibitInspectionModal';
+import { queueInteract } from '../features/engine/input/inputState';
+
+interface PublicExperienceData {
+  experience: {
+    id: string;
+    title: string;
+    description: string;
+    status: string;
+    maxVisitors: number;
+    voiceEnabled: boolean;
+    publishedAt: string;
+  };
+  currentVersion: {
+    id: string;
+    versionNumber: number;
+    sceneData: SceneData;
+    createdAt: string;
+  };
+  creator: {
+    id: string;
+    displayName: string;
+    avatarConfig: any;
+  };
+}
+
+export function VisitorExperiencePage() {
+  const { experienceId } = useParams<{ experienceId: string }>();
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [data, setData] = useState<PublicExperienceData | null>(null);
+
+  // Sound & HUD state
+  const [isAudioMuted, setIsAudioMuted] = useState(true);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  // Exhibit inspection
+  const [inspectedObject, setInspectedObject] = useState<SceneObject | null>(null);
+
+  // Engine store state
+  const focusedInteractable = useEngineStore((s) => s.focusedInteractable);
+  const lastInteraction = useEngineStore((s) => s.lastInteraction);
+  const clearLastInteraction = useEngineStore((s) => s.clearLastInteraction);
+  const isPointerLocked = useEngineStore((s) => s.isPointerLocked);
+
+  // Initialize guest session ID in sessionStorage
+  useEffect(() => {
+    if (typeof window !== 'undefined' && !sessionStorage.getItem('visitor_session_id')) {
+      const guestId = `guest_${Math.random().toString(36).substring(2, 10)}`;
+      sessionStorage.setItem('visitor_session_id', guestId);
+    }
+  }, []);
+
+  // Fetch published experience
+  useEffect(() => {
+    if (!experienceId) return;
+
+    const fetchPublicExperience = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await fetch(`/api/v1/experiences/${experienceId}/public`);
+        const json = await res.json();
+        if (!res.ok || !json.success) {
+          throw new Error(json.error?.message || 'Experience could not be loaded');
+        }
+        setData(json.data);
+      } catch (err: any) {
+        setError(err.message || 'Error loading public experience');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchPublicExperience();
+  }, [experienceId]);
+
+  // Synchronize raycast interaction trigger with inspection modal
+  useEffect(() => {
+    if (lastInteraction && data?.currentVersion.sceneData.objects) {
+      const obj = data.currentVersion.sceneData.objects.find(
+        (o) => o.id === lastInteraction.id
+      );
+      if (obj) {
+        setInspectedObject(obj);
+      }
+      clearLastInteraction();
+    }
+  }, [lastInteraction, data, clearLastInteraction]);
+
+  const handleToggleFullscreen = () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {});
+      setIsFullscreen(true);
+    } else {
+      document.exitFullscreen().catch(() => {});
+      setIsFullscreen(false);
+    }
+  };
+
+  const handleCopyShareLink = () => {
+    if (typeof window === 'undefined') return;
+    navigator.clipboard.writeText(window.location.href);
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 2000);
+  };
+
+  // Loading Screen
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-ivory-50 flex flex-col items-center justify-center p-6 text-center">
+        <div className="w-16 h-16 rounded-2xl bg-terracotta-100 text-terracotta-700 flex items-center justify-center shadow-md animate-pulse mb-4">
+          <Sparkles className="w-8 h-8" />
+        </div>
+        <h1 className="font-serif text-2xl font-bold text-neutral-900 tracking-tight">
+          Opening Exhibition Doors...
+        </h1>
+        <p className="text-xs text-neutral-500 mt-2 font-serif italic">
+          Preparing 3D memory sanctuary and spatial gallery
+        </p>
+      </div>
+    );
+  }
+
+  // Error / Draft State
+  if (error || !data) {
+    return (
+      <div className="min-h-screen bg-ivory-50 flex flex-col items-center justify-center p-6 text-center">
+        <div className="w-14 h-14 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mb-4">
+          <AlertCircle className="w-7 h-7" />
+        </div>
+        <h1 className="font-serif text-2xl font-bold text-neutral-900">
+          Exhibition Currently Unavailable
+        </h1>
+        <p className="text-sm text-neutral-600 max-w-md mt-2 leading-relaxed">
+          {error || 'This experience has not yet been published or is undergoing curation.'}
+        </p>
+        <div className="flex items-center gap-3 mt-6">
+          <Link
+            to="/dashboard"
+            className="px-4 py-2 bg-ivory-100 hover:bg-ivory-200 text-neutral-800 rounded-xl text-xs font-semibold border border-ivory-300 transition-colors"
+          >
+            Go to Platform
+          </Link>
+          <Link
+            to="/join"
+            className="px-4 py-2 bg-terracotta-600 hover:bg-terracotta-700 text-white rounded-xl text-xs font-semibold transition-colors"
+          >
+            Enter with Invitation Code
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const { experience, currentVersion, creator } = data;
+  const sceneData = currentVersion.sceneData;
+
+  return (
+    <div className="relative w-screen h-screen overflow-hidden bg-ivory-100 select-none">
+      {/* 3D WebGL Canvas */}
+      <Canvas
+        shadows
+        camera={{ position: [0, 1.6, 5], fov: 65 }}
+        className="w-full h-full"
+      >
+        <Suspense fallback={null}>
+          <Physics gravity={[0, -18, 0]} timeStep={1 / 60}>
+            {/* Lighting based on published scene */}
+            <EnvironmentLights environment={sceneData.environment} />
+
+            {/* Architectural shell */}
+            <MemoryMuseumShell />
+
+            {/* First-person player controller */}
+            <PlayerController
+              spawnPosition={sceneData.spawn.position}
+              spawnRotation={sceneData.spawn.rotation}
+            />
+            <InteractionRaycaster />
+
+            {/* Scene exhibits */}
+            {sceneData.objects.map((obj) => (
+              <SceneObjectRenderer
+                key={obj.id}
+                object={obj}
+                onInspect={(clickedObj) => setInspectedObject(clickedObj)}
+              />
+            ))}
+          </Physics>
+        </Suspense>
+      </Canvas>
+
+      {/* Visitor Header HUD */}
+      <header className="absolute top-0 inset-x-0 p-4 pointer-events-none flex items-center justify-between z-20">
+        {/* Title and Curator Badge */}
+        <div className="pointer-events-auto bg-white/90 backdrop-blur-md px-4 py-2.5 rounded-2xl border border-ivory-200 shadow-lg flex items-center gap-3">
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-2">
+              <h1 className="font-serif text-sm font-bold text-neutral-900 tracking-tight">
+                {experience.title}
+              </h1>
+              <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.2 bg-terracotta-50 text-terracotta-700 rounded-full border border-terracotta-200">
+                v{currentVersion.versionNumber}
+              </span>
+            </div>
+            <div className="text-[11px] text-neutral-500 flex items-center gap-1.5">
+              <span>Curated by</span>
+              <span className="font-semibold text-neutral-800">{creator.displayName}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Action Controls */}
+        <div className="pointer-events-auto flex items-center gap-2 bg-white/90 backdrop-blur-md p-1.5 rounded-2xl border border-ivory-200 shadow-lg">
+          {/* Share Button */}
+          <button
+            type="button"
+            onClick={handleCopyShareLink}
+            className="p-2 rounded-xl text-neutral-600 hover:text-neutral-900 hover:bg-ivory-100 transition-colors flex items-center gap-1 text-xs font-medium"
+            title="Copy shareable link"
+          >
+            {copiedLink ? (
+              <>
+                <Check className="w-4 h-4 text-emerald-600" />
+                <span className="text-emerald-700 hidden sm:inline">Copied</span>
+              </>
+            ) : (
+              <>
+                <Share2 className="w-4 h-4" />
+                <span className="hidden sm:inline">Share</span>
+              </>
+            )}
+          </button>
+
+          {/* Audio Soundscape Toggle */}
+          <button
+            type="button"
+            onClick={() => setIsAudioMuted(!isAudioMuted)}
+            className="p-2 rounded-xl text-neutral-600 hover:text-neutral-900 hover:bg-ivory-100 transition-colors"
+            title={isAudioMuted ? 'Unmute Ambient Soundscape' : 'Mute Ambient Soundscape'}
+          >
+            {isAudioMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4 text-terracotta-600" />}
+          </button>
+
+          {/* Fullscreen Toggle */}
+          <button
+            type="button"
+            onClick={handleToggleFullscreen}
+            className="p-2 rounded-xl text-neutral-600 hover:text-neutral-900 hover:bg-ivory-100 transition-colors"
+            title="Toggle Fullscreen"
+          >
+            {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+          </button>
+
+          {/* Help Button */}
+          <button
+            type="button"
+            onClick={() => setShowHelp(!showHelp)}
+            className="p-2 rounded-xl text-neutral-600 hover:text-neutral-900 hover:bg-ivory-100 transition-colors"
+            title="Controls & Navigation Guide"
+          >
+            <HelpCircle className="w-4 h-4" />
+          </button>
+        </div>
+      </header>
+
+      {/* Reticle & Proximity Tooltip */}
+      <div className="absolute inset-0 pointer-events-none flex items-center justify-center z-10">
+        <div className="relative flex flex-col items-center">
+          {/* Subtle crosshair dot */}
+          <div
+            className={`w-2 h-2 rounded-full border transition-all duration-150 ${
+              focusedInteractable
+                ? 'bg-terracotta-600 border-white scale-150 shadow-md'
+                : 'bg-neutral-800/40 border-white/60'
+            }`}
+          />
+          {focusedInteractable && (
+            <button
+              type="button"
+              onClick={() => queueInteract()}
+              className="pointer-events-auto mt-4 px-4 py-1.5 rounded-full bg-neutral-900/90 text-white text-xs font-medium shadow-xl border border-white/20 hover:bg-neutral-800 transition-all flex items-center gap-1.5 animate-bounce-subtle"
+            >
+              <Eye className="w-3.5 h-3.5 text-terracotta-400" />
+              <span>Press [E] to Inspect {focusedInteractable.label}</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Bottom Hint Banner */}
+      {!isPointerLocked && (
+        <div className="absolute bottom-5 inset-x-0 pointer-events-none flex justify-center z-20">
+          <div className="pointer-events-auto px-4 py-2 rounded-full bg-neutral-900/85 backdrop-blur-md text-white text-xs shadow-lg flex items-center gap-3">
+            <span>Click to enter museum walkthrough</span>
+            <div className="h-3 w-px bg-white/30" />
+            <div className="flex items-center gap-2 text-neutral-300 font-mono text-[11px]">
+              <span>WASD Walk</span>
+              <span>•</span>
+              <span>Mouse Look</span>
+              <span>•</span>
+              <span>[E] Inspect</span>
+              <span>•</span>
+              <span>ESC Release</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Controls Help Modal */}
+      {showHelp && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 space-y-4 border border-ivory-200">
+            <h3 className="font-serif font-bold text-base text-neutral-900">
+              Visitor Navigation Guide
+            </h3>
+            <div className="space-y-2 text-xs text-neutral-600">
+              <div className="flex justify-between py-1 border-b border-ivory-100">
+                <span className="font-semibold">Move Forward / Back</span>
+                <kbd className="px-2 py-0.5 bg-ivory-100 rounded font-mono">W / S</kbd>
+              </div>
+              <div className="flex justify-between py-1 border-b border-ivory-100">
+                <span className="font-semibold">Strafe Left / Right</span>
+                <kbd className="px-2 py-0.5 bg-ivory-100 rounded font-mono">A / D</kbd>
+              </div>
+              <div className="flex justify-between py-1 border-b border-ivory-100">
+                <span className="font-semibold">Look Around</span>
+                <kbd className="px-2 py-0.5 bg-ivory-100 rounded font-mono">Mouse</kbd>
+              </div>
+              <div className="flex justify-between py-1 border-b border-ivory-100">
+                <span className="font-semibold">Inspect Exhibit</span>
+                <kbd className="px-2 py-0.5 bg-ivory-100 rounded font-mono">E or Click</kbd>
+              </div>
+              <div className="flex justify-between py-1 border-b border-ivory-100">
+                <span className="font-semibold">Release Cursor</span>
+                <kbd className="px-2 py-0.5 bg-ivory-100 rounded font-mono">ESC</kbd>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowHelp(false)}
+              className="w-full py-2 bg-terracotta-600 hover:bg-terracotta-700 text-white rounded-xl text-xs font-semibold transition-colors"
+            >
+              Got it
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Exhibit Inspection Modal */}
+      <ExhibitInspectionModal
+        object={inspectedObject}
+        onClose={() => setInspectedObject(null)}
+      />
+    </div>
+  );
+}

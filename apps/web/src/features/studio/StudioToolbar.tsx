@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   ChevronLeft,
   Move,
@@ -15,10 +16,14 @@ import {
   Sun,
   Check,
   AlertCircle,
+  UploadCloud,
+  History,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useStudioStore } from './useStudioStore';
 import { Spinner } from '../../components/ui';
+import { PublishModal } from './PublishModal';
+import { VersionHistoryModal } from './VersionHistoryModal';
 
 interface StudioToolbarProps {
   onManualSave: () => void;
@@ -26,7 +31,10 @@ interface StudioToolbarProps {
 
 export function StudioToolbar({ onManualSave }: StudioToolbarProps) {
   const navigate = useNavigate();
+  const [isPublishModalOpen, setIsPublishModalOpen] = useState(false);
+  const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
 
+  const experienceId = useStudioStore((s) => s.experienceId);
   const experienceTitle = useStudioStore((s) => s.experienceTitle);
   const gizmoMode = useStudioStore((s) => s.gizmoMode);
   const setGizmoMode = useStudioStore((s) => s.setGizmoMode);
@@ -240,10 +248,32 @@ export function StudioToolbar({ onManualSave }: StudioToolbarProps) {
           type="button"
           onClick={onManualSave}
           disabled={saveStatus === 'saving'}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-terracotta-600 hover:bg-terracotta-700 text-white shadow-xs transition-colors disabled:opacity-50"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-ivory-100 hover:bg-ivory-200 text-neutral-800 border border-ivory-300 shadow-xs transition-colors disabled:opacity-50"
+          title="Save Draft (Ctrl+S)"
         >
-          <Save className="w-3.5 h-3.5" />
+          <Save className="w-3.5 h-3.5 text-neutral-700" />
           <span className="hidden sm:inline">Save</span>
+        </button>
+
+        {/* Version History Button */}
+        <button
+          type="button"
+          onClick={() => setIsHistoryModalOpen(true)}
+          className="p-1.5 rounded-lg text-neutral-600 hover:text-neutral-900 hover:bg-ivory-100 border border-ivory-200 transition-colors"
+          title="Version History & Rollback"
+        >
+          <History className="w-4 h-4" />
+        </button>
+
+        {/* Publish Button */}
+        <button
+          type="button"
+          onClick={() => setIsPublishModalOpen(true)}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-terracotta-600 hover:bg-terracotta-700 text-white shadow-xs transition-colors"
+          title="Publish Experience Snapshot"
+        >
+          <UploadCloud className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">Publish</span>
         </button>
 
         {/* Sidebar tabs switcher */}
@@ -322,6 +352,23 @@ export function StudioToolbar({ onManualSave }: StudioToolbarProps) {
           </button>
         </div>
       </div>
+
+      {/* Publish & History Modals */}
+      {experienceId && (
+        <>
+          <PublishModal
+            isOpen={isPublishModalOpen}
+            onClose={() => setIsPublishModalOpen(false)}
+            experienceId={experienceId}
+            experienceTitle={experienceTitle}
+          />
+          <VersionHistoryModal
+            isOpen={isHistoryModalOpen}
+            onClose={() => setIsHistoryModalOpen(false)}
+            experienceId={experienceId}
+          />
+        </>
+      )}
     </header>
   );
 }

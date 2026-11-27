@@ -12,6 +12,8 @@ import { TemplatesPage } from './pages/TemplatesPage';
 import { ProfileSettingsPage } from './pages/ProfileSettingsPage';
 import { EngineSandboxPage } from './pages/EngineSandboxPage';
 import { CreatorStudioPage } from './pages/CreatorStudioPage';
+import { VisitorExperiencePage } from './pages/VisitorExperiencePage';
+import { JoinExperiencePage } from './pages/JoinExperiencePage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
 export function AppRoutes() {
@@ -24,6 +26,12 @@ export function AppRoutes() {
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/auth/callback" element={<AuthCallbackPage />} />
+
+      {/* Public Visitor & Invitation Routes */}
+      <Route path="/e/:experienceId" element={<VisitorExperiencePage />} />
+      <Route path="/visitor/:experienceId" element={<VisitorExperiencePage />} />
+      <Route path="/join" element={<JoinExperiencePage />} />
+      <Route path="/join/:code" element={<JoinExperiencePage />} />
 
       {/* Authenticated Onboarding Route */}
       <Route

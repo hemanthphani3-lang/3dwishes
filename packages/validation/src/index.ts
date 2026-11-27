@@ -132,15 +132,15 @@ export const UpdateExperienceDraftSchema = z.object({
 });
 
 export const PublishExperienceSchema = z.object({
-  experienceId: z.string().uuid(),
-  confirmSnapshot: z.boolean().refine((val) => val === true, {
-    message: 'Must confirm published snapshot creation',
-  }),
+  confirmSnapshot: z.boolean().default(true),
+});
+
+export const RollbackExperienceSchema = z.object({
+  versionNumber: z.number().int().positive('Version number must be a positive integer'),
 });
 
 // Invitation Validation
 export const CreateInvitationSchema = z.object({
-  experienceId: z.string().uuid(),
   expiresInHours: z.number().int().min(1).max(720).optional(), // Max 30 days
   maxCapacity: z.number().int().min(1).max(50).optional(),
 });

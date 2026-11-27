@@ -1,11 +1,28 @@
 import { Hono } from 'hono';
-import { CreateExperienceSchema, UpdateExperienceDraftSchema } from '@experience-platform/validation';
+import {
+  CreateExperienceSchema,
+  UpdateExperienceDraftSchema,
+  RollbackExperienceSchema,
+  PublishExperienceSchema,
+} from '@experience-platform/validation';
 import { validateSceneData, createDefaultScene } from '@experience-platform/scene-schema';
 import type { Json } from '@experience-platform/shared-types';
-import { createUserSupabaseClient } from '../lib/supabase';
+import {
+  createUserSupabaseClient,
+  createPublicServerSupabaseClient,
+  createServiceRoleSupabaseClient,
+  resolveServerSupabaseEnv,
+} from '../lib/supabase';
 import type { AuthVariables } from '../middleware/auth';
+import {
+  publishExperience,
+  getExperienceVersions,
+  rollbackExperience,
+  getPublicExperience,
+} from '../services/publishService';
 
 export const experienceRoutes = new Hono<{ Variables: AuthVariables }>();
+export const publicExperienceRoutes = new Hono();
 
 /**
  * List experiences owned by the authenticated creator
@@ -227,3 +244,117 @@ experienceRoutes.put('/:id/draft', async (c) => {
 
   return c.json({ success: true, data: updated });
 });
+
+/**
+ * Publish experience: Validates draft scene and creates immutable version snapshot
+ */
+experienceRoutes.post('/:id/publish', async (c) => {
+  const user = c.get('user');
+  const accessToken = c.get('accessToken');
+  const id = c.req.param('id');
+  const body = await c.req.json().catch(() => ({}));
+
+  const parsed = PublishExperienceSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json(
+      {
+        success: false,
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Invalid publish request',
+          details: parsed.error.flatten(),
+        },
+      },
+      400
+    );
+  }
+
+  const supabase = createUserSupabaseClient(accessToken);
+  const result = await publishExperience(supabase, id, user.id);
+
+  if (!result.success) {
+    return c.json({ success: false, error: result.error }, result.status as any);
+  }
+
+  return c.json({ success: true, data: result.data }, 200);
+});
+
+/**
+ * List all published versions for an experience
+ */
+experienceRoutes.get('/:id/versions', async (c) => {
+  const user = c.get('user');
+  const accessToken = c.get('accessToken');
+  const id = c.req.param('id');
+
+  const supabase = createUserSupabaseClient(accessToken);
+  const result = await getExperienceVersions(supabase, id, user.id);
+
+  if (!result.success) {
+    return c.json({ success: false, error: result.error }, result.status as any);
+  }
+
+  return c.json({ success: true, data: result.data });
+});
+
+/**
+ * Roll back draft scene to a prior published version snapshot
+ */
+experienceRoutes.post('/:id/rollback', async (c) => {
+  const user = c.get('user');
+  const accessToken = c.get('accessToken');
+  const id = c.req.param('id');
+  const body = await c.req.json().catch(() => null);
+
+  const parsed = RollbackExperienceSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json(
+      {
+        success: false,
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Invalid rollback request parameters',
+          details: parsed.error.flatten(),
+        },
+      },
+      400
+    );
+  }
+
+  const supabase = createUserSupabaseClient(accessToken);
+  const result = await rollbackExperience(supabase, id, parsed.data.versionNumber, user.id);
+
+  if (!result.success) {
+    return c.json({ success: false, error: result.error }, result.status as any);
+  }
+
+  return c.json({ success: true, data: result.data });
+});
+
+/**
+ * Public visitor read of a published experience (Unauthenticated)
+ */
+publicExperienceRoutes.get('/:id/public', async (c) => {
+  const id = c.req.param('id');
+  const env = resolveServerSupabaseEnv();
+  if (!env) {
+    return c.json(
+      { success: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'Backend Supabase is not configured' } },
+      503
+    );
+  }
+
+  // Use service role if available for reliable public reading, otherwise public anon client
+  const supabase = env.serviceRoleKey
+    ? createServiceRoleSupabaseClient(env)
+    : createPublicServerSupabaseClient(env);
+
+  const result = await getPublicExperience(supabase, id);
+
+  if (!result.success) {
+    return c.json({ success: false, error: result.error }, result.status as any);
+  }
+
+  return c.json({ success: true, data: result.data });
+});
+
