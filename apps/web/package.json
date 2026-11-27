@@ -15,6 +15,8 @@
     "@experience-platform/design-system": "workspace:*",
     "@experience-platform/scene-schema": "workspace:*",
     "@experience-platform/shared-types": "workspace:*",
+    "@experience-platform/template-engine": "workspace:*",
+    "@experience-platform/template-memory-museum": "workspace:*",
     "@experience-platform/validation": "workspace:*",
     "@react-three/drei": "^9.122.0",
     "@react-three/fiber": "^8.18.0",

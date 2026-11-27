@@ -22,7 +22,7 @@ export interface SceneObjectDefinition<TContent = Record<string, unknown>> {
   type: SceneObjectType;
   displayName: string;
   description: string;
-  schema: z.ZodSchema<TContent>;
+  schema: z.ZodType<TContent, z.ZodTypeDef, any>;
   createDefaultContent(): TContent;
   defaultTransform: Transform;
   editorCapabilities: EditorCapabilities;
@@ -139,3 +139,7 @@ export class TemplateRegistry {
     this.templates.clear();
   }
 }
+
+export * from './factory';
+export * from './environment';
+export * from './migration';

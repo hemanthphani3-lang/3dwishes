@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { memoryMuseumTemplate, memoryMuseumMetadata, defaultMemoryMuseumScene } from '../index';
+import {
+  memoryMuseumTemplate,
+  memoryMuseumMetadata,
+  defaultMemoryMuseumScene,
+  registerMemoryMuseumTemplate,
+} from '../index';
+import { TemplateRegistry } from '@experience-platform/template-engine';
 import { validateSceneData } from '@experience-platform/scene-schema';
 
 describe('Memory Museum Template', () => {
@@ -24,5 +30,12 @@ describe('Memory Museum Template', () => {
     const validation = memoryMuseumTemplate.validateScene(scene);
     expect(validation.success).toBe(true);
     expect(validation.errors).toHaveLength(0);
+  });
+
+  it('registers template into TemplateRegistry', () => {
+    registerMemoryMuseumTemplate();
+    const retrieved = TemplateRegistry.getInstance().get('memory-museum', 1);
+    expect(retrieved).toBeDefined();
+    expect(retrieved?.metadata.name).toBe('Memory Museum');
   });
 });

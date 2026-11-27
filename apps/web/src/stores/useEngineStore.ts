@@ -1,7 +1,9 @@
 import { create } from 'zustand';
+import type { LightingPreset } from '@experience-platform/scene-schema';
 
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 export type CameraMode = 'first-person' | 'third-person';
+export type ActiveEnvironment = 'memory-museum' | 'sandbox-arena';
 
 export interface GraphicsPresetConfig {
   label: string;
@@ -59,6 +61,8 @@ export interface EngineState {
   telemetry: PlayerTelemetry;
   focusedInteractable: InteractableTarget | null;
   lastInteraction: (InteractableTarget & { timestamp: number }) | null;
+  activeEnvironment: ActiveEnvironment;
+  lightingPreset: LightingPreset;
 
   setGraphicsQuality: (quality: GraphicsQuality) => void;
   setCameraMode: (mode: CameraMode) => void;
@@ -71,6 +75,8 @@ export interface EngineState {
   setFocusedInteractable: (target: InteractableTarget | null) => void;
   recordInteraction: (target: InteractableTarget) => void;
   clearLastInteraction: () => void;
+  setActiveEnvironment: (activeEnvironment: ActiveEnvironment) => void;
+  setLightingPreset: (lightingPreset: LightingPreset) => void;
   resetEngineState: () => void;
 }
 
@@ -96,6 +102,8 @@ export const useEngineStore = create<EngineState>((set) => ({
   telemetry: initialTelemetry,
   focusedInteractable: null,
   lastInteraction: null,
+  activeEnvironment: 'memory-museum',
+  lightingPreset: 'warm',
 
   setGraphicsQuality: (graphicsQuality) => set({ graphicsQuality }),
   setCameraMode: (cameraMode) => set({ cameraMode }),
@@ -108,6 +116,8 @@ export const useEngineStore = create<EngineState>((set) => ({
   setEngineReady: (engineReady) => set({ engineReady }),
   triggerRespawn: () => set((state) => ({ respawnNonce: state.respawnNonce + 1 })),
   updateTelemetry: (telemetry) => set({ telemetry }),
+  setActiveEnvironment: (activeEnvironment) => set({ activeEnvironment }),
+  setLightingPreset: (lightingPreset) => set({ lightingPreset }),
   setFocusedInteractable: (focusedInteractable) =>
     set((state) => {
       if (
@@ -135,5 +145,7 @@ export const useEngineStore = create<EngineState>((set) => ({
       telemetry: initialTelemetry,
       focusedInteractable: null,
       lastInteraction: null,
+      activeEnvironment: 'memory-museum',
+      lightingPreset: 'warm',
     }),
 }));

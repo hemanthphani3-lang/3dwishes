@@ -6,13 +6,17 @@ import {
   RotateCcw,
   SlidersHorizontal,
   Smartphone,
+  Sun,
+  Layers,
   X,
 } from 'lucide-react';
 import {
   GRAPHICS_PRESETS,
   useEngineStore,
   type GraphicsQuality,
+  type ActiveEnvironment,
 } from '../../stores/useEngineStore';
+import type { LightingPreset } from '@experience-platform/scene-schema';
 import { Badge, Button, Card, CardContent, getButtonClassName } from '../../components/ui';
 import { queueInteract } from './input/inputState';
 
@@ -25,11 +29,15 @@ export function EngineHUD() {
     telemetry,
     focusedInteractable,
     lastInteraction,
+    activeEnvironment,
+    lightingPreset,
     setGraphicsQuality,
     toggleCameraMode,
     setTouchDevice,
     triggerRespawn,
     clearLastInteraction,
+    setActiveEnvironment,
+    setLightingPreset,
   } = useEngineStore();
 
   return (
@@ -65,6 +73,37 @@ export function EngineHUD() {
           >
             Spawn
           </Button>
+
+          <div className="flex items-center gap-1.5 pl-1">
+            <Layers className="h-3.5 w-3.5 text-accent-bronze" aria-hidden="true" />
+            <select
+              aria-label="Active 3D Environment"
+              value={activeEnvironment}
+              onChange={(e) => setActiveEnvironment(e.target.value as ActiveEnvironment)}
+              className="h-8 px-2 rounded-md bg-ivory-100 border border-ivory-300 text-xs font-medium text-charcoal-800 focus:outline-none focus:border-accent-bronze"
+            >
+              <option value="memory-museum">Memory Museum (M3 Flagship)</option>
+              <option value="sandbox-arena">Physics Sandbox (M2 Arena)</option>
+            </select>
+          </div>
+
+          {activeEnvironment === 'memory-museum' && (
+            <div className="flex items-center gap-1.5 pl-1">
+              <Sun className="h-3.5 w-3.5 text-accent-bronze" aria-hidden="true" />
+              <select
+                aria-label="Lighting Preset"
+                value={lightingPreset}
+                onChange={(e) => setLightingPreset(e.target.value as LightingPreset)}
+                className="h-8 px-2 rounded-md bg-ivory-100 border border-ivory-300 text-xs font-medium text-charcoal-800 focus:outline-none focus:border-accent-bronze"
+              >
+                <option value="warm">Warm Ambiance</option>
+                <option value="gallery">Gallery Neutral</option>
+                <option value="dramatic">Dramatic Spotlight</option>
+                <option value="neutral">Daylight Neutral</option>
+                <option value="candlelight">Candlelight Sanctuary</option>
+              </select>
+            </div>
+          )}
 
           <div className="flex items-center gap-1.5 pl-1">
             <SlidersHorizontal className="h-3.5 w-3.5 text-charcoal-500" aria-hidden="true" />

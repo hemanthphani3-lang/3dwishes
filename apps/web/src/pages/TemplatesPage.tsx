@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Layers, MonitorSmartphone, RefreshCw, Users, Box } from 'lucide-react';
 import type { Template } from '@experience-platform/shared-types';
 import { AppLayout } from '../components/layout/AppLayout';
+import { TemplatePreviewCanvas } from '../features/templates/TemplatePreviewCanvas';
 import {
   Alert,
   Badge,
@@ -159,6 +160,9 @@ export function TemplatesPage() {
       >
         {selectedTemplate && (
           <div className="space-y-4 text-sm text-charcoal-700">
+            {/* 3D Turntable Preview */}
+            <TemplatePreviewCanvas className="w-full h-52 rounded-xl overflow-hidden border border-ivory-300 relative bg-ivory-200" />
+
             <p className="leading-relaxed">{selectedTemplate.description}</p>
             <div className="bg-ivory-100 border border-ivory-200 rounded-lg p-3 space-y-1.5 text-xs">
               <div className="flex justify-between">
