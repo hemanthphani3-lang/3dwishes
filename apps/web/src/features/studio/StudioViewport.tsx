@@ -3,13 +3,13 @@ import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import { Physics } from '@react-three/rapier';
-import { Compass, Footprints, Eye } from 'lucide-react';
+import { Compass, Footprints, Eye, RotateCcw, RotateCw, Maximize2 } from 'lucide-react';
 import { EnvironmentLights } from '../engine/EnvironmentLights';
 import { MemoryMuseumShell } from '../templates/MemoryMuseumShell';
 import { SceneObjectRenderer } from '../objects/SceneObjectRenderer';
 import { PlayerController } from '../engine/physics/PlayerController';
 import { useDesktopInput } from '../engine/input/useDesktopInput';
-import { engineInput } from '../engine/input/inputState';
+import { engineInput, addLookDelta } from '../engine/input/inputState';
 import { StudioGizmo } from './StudioGizmo';
 import { useStudioStore } from './useStudioStore';
 import { useEngineStore } from '../../stores/useEngineStore';
@@ -235,26 +235,71 @@ export function StudioViewport() {
 
         {/* 1st / 3rd Person Toggle (V key) */}
         {studioNavMode === 'avatar' && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              toggleCameraMode();
-            }}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl font-medium bg-white/10 hover:bg-white/20 text-neutral-200 transition-colors"
-            title="Toggle between 3rd-Person and 1st-Person Avatar View (V key)"
-          >
-            <Eye className="w-3.5 h-3.5 text-amber-300" />
-            <span>{cameraMode === 'third-person' ? '3rd Person' : '1st Person'}</span>
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleCameraMode();
+              }}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl font-medium bg-white/10 hover:bg-white/20 text-neutral-200 transition-colors"
+              title="Toggle between 3rd-Person and 1st-Person Avatar View (V key)"
+            >
+              <Eye className="w-3.5 h-3.5 text-amber-300" />
+              <span>{cameraMode === 'third-person' ? '3rd Person' : '1st Person'}</span>
+            </button>
+
+            {/* Quick Camera Angle Turn Buttons */}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                addLookDelta(Math.PI / 4, 0);
+              }}
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl font-medium bg-white/10 hover:bg-white/20 text-neutral-200 transition-colors cursor-pointer"
+              title="Turn camera angle 45° left (or press Left Arrow key)"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-amber-300" />
+              <span className="hidden sm:inline">Turn Left</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                addLookDelta(-Math.PI / 4, 0);
+              }}
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl font-medium bg-white/10 hover:bg-white/20 text-neutral-200 transition-colors cursor-pointer"
+              title="Turn camera angle 45° right (or press Right Arrow key)"
+            >
+              <RotateCw className="w-3.5 h-3.5 text-amber-300" />
+              <span className="hidden sm:inline">Turn Right</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                const canvas = containerRef.current?.querySelector('canvas');
+                if (canvas && typeof canvas.requestPointerLock === 'function') {
+                  canvas.requestPointerLock();
+                }
+              }}
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl font-medium bg-white/10 hover:bg-white/20 text-neutral-200 transition-colors cursor-pointer"
+              title="Lock mouse cursor for 360° mouse look (Press Esc to release)"
+            >
+              <Maximize2 className="w-3.5 h-3.5 text-amber-300" />
+              <span className="hidden sm:inline">Free Look</span>
+            </button>
+          </>
         )}
 
         <span className="text-white/30 hidden sm:inline">|</span>
 
         <span className="text-neutral-300 font-medium hidden lg:inline text-[11px]">
           {studioNavMode === 'avatar'
-            ? 'WASD: Walk • Right-click drag: Look • Scroll: Zoom • Left-click: Select & Edit • V: Camera'
-            : 'WASD / Right-click: Pan & Fly • Left-click: Orbit • Scroll: Zoom'}
+            ? 'WASD: Walk • Drag Mouse (Left or Right Click) or Arrow Keys: Rotate camera angle • Scroll: Zoom'
+            : 'WASD / Drag: Pan & Orbit • Scroll: Zoom'}
         </span>
       </div>
     </div>
