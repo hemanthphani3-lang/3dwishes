@@ -1,19 +1,29 @@
 import { useState, useRef } from 'react';
-import { Upload, Image, Music, Trash2, AlertCircle, PlusCircle } from 'lucide-react';
+import { Upload, Image, Film, Music, Trash2, AlertCircle, PlusCircle } from 'lucide-react';
 import { useStudioStore } from './useStudioStore';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { Spinner } from '../../components/ui';
 import type { StudioAssetItem } from './studioTypes';
 
-const MAX_FILE_SIZE = 25 * 1024 * 1024; // 25 MB
+const MAX_FILE_SIZE = 100 * 1024 * 1024; // 100 MB
 const ALLOWED_MIME_TYPES = [
   'image/jpeg',
   'image/png',
   'image/webp',
+  'image/gif',
+  'image/svg+xml',
   'audio/mpeg',
   'audio/mp3',
   'audio/mp4',
   'audio/x-m4a',
+  'audio/wav',
+  'audio/webm',
+  'audio/ogg',
+  'audio/aac',
+  'video/mp4',
+  'video/webm',
+  'video/quicktime',
+  'video/ogg',
 ];
 
 export function AssetManagerDrawer() {
@@ -26,7 +36,7 @@ export function AssetManagerDrawer() {
   const updateObjectContent = useStudioStore((s) => s.updateObjectContent);
   const session = useAuthStore((s) => s.session);
 
-  const [filterType, setFilterType] = useState<'all' | 'image' | 'audio'>('all');
+  const [filterType, setFilterType] = useState<'all' | 'image' | 'video' | 'audio'>('all');
   const [isUploading, setIsUploading] = useState(false);
   const [uploadStatusText, setUploadStatusText] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -37,6 +47,18 @@ export function AssetManagerDrawer() {
 
   const filteredAssets = assets.filter((asset) => {
     if (filterType === 'all') return true;
+    if (filterType === 'video') {
+      return asset.assetType === 'video' || asset.mimeType?.startsWith('video');
+    }
+    if (filterType === 'image') {
+      return (
+        (asset.assetType === 'image' || asset.mimeType?.startsWith('image')) &&
+        !asset.mimeType?.startsWith('video')
+      );
+    }
+    if (filterType === 'audio') {
+      return asset.assetType === 'audio' || asset.mimeType?.startsWith('audio');
+    }
     return asset.assetType === filterType;
   });
 
@@ -49,21 +71,67 @@ export function AssetManagerDrawer() {
 
     // 1. Client-side MIME validation
     if (!ALLOWED_MIME_TYPES.includes(file.type)) {
-      setErrorMessage('Unsupported format. Please upload JPEG, PNG, WebP, MP3, or M4A files.');
+      setErrorMessage('Unsupported format. Please upload JPG, PNG, WebP, GIF, MP4, WebM, MP3, or WAV files.');
       return;
     }
 
     // 2. Client-side file size validation
     if (file.size > MAX_FILE_SIZE) {
-      setErrorMessage(`File exceeds 25 MB limit (${(file.size / (1024 * 1024)).toFixed(1)} MB).`);
+      setErrorMessage(`File exceeds 100 MB limit (${(file.size / (1024 * 1024)).toFixed(1)} MB).`);
       return;
     }
 
     try {
       setIsUploading(true);
-      setUploadStatusText('Requesting upload authorization...');
+      setUploadStatusText('Uploading file to secure museum archives & database...');
 
-      // 3. Request pre-signed upload URL from API
+      const isVideo = file.type.startsWith('video');
+      const isAudio = file.type.startsWith('audio');
+      const targetMediaType: 'image' | 'video' | 'audio' = isVideo ? 'video' : isAudio ? 'audio' : 'image';
+
+      // 3. Direct multipart upload
+      const formData = new FormData();
+      formData.append('file', file, file.name);
+
+      const res = await fetch(`/api/v1/experiences/${experienceId}/assets/upload`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: formData,
+      });
+
+      const json = await res.json().catch(() => null);
+
+      if (res.ok && json?.success && json.data) {
+        const { assetId, id, publicUrl, storagePath } = json.data;
+        const realId = assetId || id;
+        const realUrl = publicUrl || storagePath;
+
+        const newAsset: StudioAssetItem = {
+          id: realId,
+          experienceId,
+          ownerId: session.user.id,
+          assetType: targetMediaType,
+          storagePath: storagePath || '',
+          publicUrl: realUrl,
+          mimeType: file.type,
+          fileSize: file.size,
+          metadata: {
+            originalFilename: file.name,
+            mediaType: targetMediaType,
+          },
+          processingStatus: 'ready',
+          createdAt: new Date().toISOString(),
+        };
+
+        addAsset(newAsset);
+        setUploadStatusText(null);
+        return;
+      }
+
+      // 4. Fallback to pre-signed upload token
+      setUploadStatusText('Requesting upload authorization...');
       const tokenRes = await fetch(`/api/v1/experiences/${experienceId}/assets/upload-token`, {
         method: 'POST',
         headers: {
@@ -80,13 +148,12 @@ export function AssetManagerDrawer() {
       const tokenJson = await tokenRes.json().catch(() => null);
       if (!tokenRes.ok || !tokenJson?.success) {
         throw new Error(
-          tokenJson?.error?.message || `Failed to acquire upload authorization (${tokenRes.status})`
+          tokenJson?.error?.message || json?.error?.message || `Failed to acquire upload authorization (${tokenRes.status})`
         );
       }
 
-      const { assetId, storagePath, signedUrl } = tokenJson.data;
+      const { assetId, storagePath, signedUrl, publicUrl } = tokenJson.data;
 
-      // 4. Upload file directly to Supabase storage pre-signed URL
       setUploadStatusText('Uploading file to secure storage...');
       if (signedUrl) {
         const uploadRes = await fetch(signedUrl, {
@@ -102,7 +169,6 @@ export function AssetManagerDrawer() {
         }
       }
 
-      // 5. Confirm asset upload completion
       setUploadStatusText('Registering asset with archival system...');
       const confirmRes = await fetch(`/api/v1/experiences/${experienceId}/assets/${assetId}/confirm`, {
         method: 'POST',
@@ -118,17 +184,20 @@ export function AssetManagerDrawer() {
         );
       }
 
-      const isAudio = file.type.startsWith('audio');
+      const realUrl = publicUrl || storagePath;
+
       const newAsset: StudioAssetItem = {
         id: assetId,
         experienceId,
         ownerId: session.user.id,
-        assetType: isAudio ? 'audio' : 'image',
+        assetType: targetMediaType,
         storagePath,
+        publicUrl: realUrl,
         mimeType: file.type,
         fileSize: file.size,
         metadata: {
           originalFilename: file.name,
+          mediaType: targetMediaType,
         },
         processingStatus: 'ready',
         createdAt: new Date().toISOString(),
@@ -169,16 +238,26 @@ export function AssetManagerDrawer() {
   const handleApplyToSelected = (asset: StudioAssetItem) => {
     if (!selectedObject) return;
 
-    if (asset.assetType === 'image' && selectedObject.type === 'photo-frame') {
+    const isVideo = asset.assetType === 'video' || asset.mimeType?.startsWith('video');
+    const isImage = asset.assetType === 'image' || asset.mimeType?.startsWith('image');
+    const isAudio = asset.assetType === 'audio' || asset.mimeType?.startsWith('audio');
+    const realUrl = asset.publicUrl || asset.storagePath;
+
+    if ((isImage || isVideo) && selectedObject.type === 'photo-frame') {
       updateObjectContent(selectedObject.id, {
         assetId: asset.id,
+        assetUrl: realUrl,
+        mediaType: isVideo ? 'video' : 'image',
         caption: (selectedObject.content as any).caption || asset.metadata.originalFilename?.replace(/\.[^/.]+$/, '') || '',
       });
-    } else if (asset.assetType === 'audio' && selectedObject.type === 'audio-player') {
+      useStudioStore.getState().setSaveStatus('unsaved');
+    } else if (isAudio && selectedObject.type === 'audio-player') {
       updateObjectContent(selectedObject.id, {
         audioAssetId: asset.id,
+        audioUrl: realUrl,
         label: (selectedObject.content as any).label || asset.metadata.originalFilename?.replace(/\.[^/.]+$/, '') || '',
       });
+      useStudioStore.getState().setSaveStatus('unsaved');
     }
   };
 
@@ -213,7 +292,18 @@ export function AssetManagerDrawer() {
                 : 'text-neutral-600 hover:text-neutral-900'
             }`}
           >
-            Images ({assets.filter((a) => a.assetType === 'image').length})
+            Photos ({assets.filter((a) => a.assetType === 'image' || (a.mimeType?.startsWith('image') && !a.mimeType?.startsWith('video'))).length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilterType('video')}
+            className={`flex-1 py-1 text-xs font-medium rounded-md transition-all ${
+              filterType === 'video'
+                ? 'bg-white text-neutral-900 shadow-xs'
+                : 'text-neutral-600 hover:text-neutral-900'
+            }`}
+          >
+            Videos ({assets.filter((a) => a.assetType === 'video' || a.mimeType?.startsWith('video')).length})
           </button>
           <button
             type="button"
@@ -224,7 +314,7 @@ export function AssetManagerDrawer() {
                 : 'text-neutral-600 hover:text-neutral-900'
             }`}
           >
-            Audio ({assets.filter((a) => a.assetType === 'audio').length})
+            Audio ({assets.filter((a) => a.assetType === 'audio' || a.mimeType?.startsWith('audio')).length})
           </button>
         </div>
       </div>
@@ -252,7 +342,7 @@ export function AssetManagerDrawer() {
           <input
             ref={fileInputRef}
             type="file"
-            accept=".jpg,.jpeg,.png,.webp,.mp3,.m4a"
+            accept=".jpg,.jpeg,.png,.webp,.gif,.svg,.mp3,.m4a,.wav,.webm,.ogg,.aac,.mp4,.mov"
             className="hidden"
             onChange={(e) => void handleFileUpload(e.target.files)}
           />
@@ -273,7 +363,7 @@ export function AssetManagerDrawer() {
                 </button>
               </p>
               <p className="text-[11px] text-neutral-600 mt-1">
-                JPEG, PNG, WebP, MP3, or M4A (Max 25 MB)
+                JPG, PNG, WebP, GIF, MP4, WebM, MP3, WAV (Max 100 MB)
               </p>
             </div>
           </div>
@@ -307,10 +397,12 @@ export function AssetManagerDrawer() {
             </div>
           ) : (
             filteredAssets.map((asset) => {
+              const isVideo = asset.assetType === 'video' || asset.mimeType?.startsWith('video');
+              const isAudio = asset.assetType === 'audio' || asset.mimeType?.startsWith('audio');
               const isSelectedPhotoTarget =
-                selectedObject?.type === 'photo-frame' && asset.assetType === 'image';
+                selectedObject?.type === 'photo-frame' && !isAudio;
               const isSelectedAudioTarget =
-                selectedObject?.type === 'audio-player' && asset.assetType === 'audio';
+                selectedObject?.type === 'audio-player' && isAudio;
               const canApply = isSelectedPhotoTarget || isSelectedAudioTarget;
 
               return (
@@ -319,10 +411,12 @@ export function AssetManagerDrawer() {
                   className="p-3 bg-white rounded-xl border border-ivory-200 flex items-center gap-3 hover:border-terracotta-300 transition-all group"
                 >
                   <div className="w-10 h-10 rounded-lg bg-ivory-100 flex items-center justify-center text-terracotta-700 shrink-0 overflow-hidden">
-                    {asset.assetType === 'image' ? (
-                      <Image className="w-5 h-5" />
+                    {isVideo ? (
+                      <Film className="w-5 h-5 text-amber-600" />
+                    ) : isAudio ? (
+                      <Music className="w-5 h-5 text-terracotta-600" />
                     ) : (
-                      <Music className="w-5 h-5" />
+                      <Image className="w-5 h-5 text-terracotta-600" />
                     )}
                   </div>
 
@@ -332,7 +426,7 @@ export function AssetManagerDrawer() {
                     </p>
                     <p className="text-[11px] text-neutral-600">
                       {(asset.fileSize / 1024).toFixed(0)} KB •{' '}
-                      <span className="uppercase text-[10px]">{asset.assetType}</span>
+                      <span className="uppercase text-[10px] font-medium">{asset.assetType}</span>
                     </p>
                   </div>
 

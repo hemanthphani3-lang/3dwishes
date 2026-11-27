@@ -165,19 +165,21 @@ export function useDesktopInput(canvasContainerRef: React.RefObject<HTMLElement>
     const handleTouchStart = (event: TouchEvent) => {
       const container = canvasContainerRef.current;
       if (!container || !container.contains(event.target as Node)) return;
-      if (event.touches.length === 1) {
+      const touch = event.touches[0];
+      if (event.touches.length === 1 && touch) {
         isTouching = true;
-        touchStartX = event.touches[0].clientX;
-        touchStartY = event.touches[0].clientY;
+        touchStartX = touch.clientX;
+        touchStartY = touch.clientY;
       }
     };
 
     const handleTouchMove = (event: TouchEvent) => {
-      if (!isTouching || event.touches.length !== 1) return;
-      const dx = event.touches[0].clientX - touchStartX;
-      const dy = event.touches[0].clientY - touchStartY;
-      touchStartX = event.touches[0].clientX;
-      touchStartY = event.touches[0].clientY;
+      const touch = event.touches[0];
+      if (!isTouching || event.touches.length !== 1 || !touch) return;
+      const dx = touch.clientX - touchStartX;
+      const dy = touch.clientY - touchStartY;
+      touchStartX = touch.clientX;
+      touchStartY = touch.clientY;
 
       if (Math.abs(dx) < 150 && Math.abs(dy) < 150) {
         addLookDelta(-dx * MOUSE_SENSITIVITY * 1.5, -dy * MOUSE_SENSITIVITY * 1.5);

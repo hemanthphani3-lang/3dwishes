@@ -19,6 +19,7 @@ export interface StudioAssetItem {
     width?: number;
     height?: number;
     duration?: number;
+    mediaType?: 'image' | 'audio' | 'video';
   };
   processingStatus: 'pending' | 'processing' | 'ready' | 'failed';
   createdAt: string;

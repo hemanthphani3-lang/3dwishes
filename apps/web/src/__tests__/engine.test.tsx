@@ -118,11 +118,11 @@ describe('M2 Engine Store, Graphics Presets & HUD', () => {
     }
   });
 
-  it('protects /engine-sandbox route from unauthenticated visitors', () => {
+  it('protects /dashboard route from unauthenticated visitors', () => {
     const qc = new QueryClient();
     render(
       <QueryClientProvider client={qc}>
-        <MemoryRouter initialEntries={['/engine-sandbox']}>
+        <MemoryRouter initialEntries={['/dashboard']}>
           <AppRoutes />
         </MemoryRouter>
       </QueryClientProvider>

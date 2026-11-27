@@ -153,8 +153,37 @@ export const ValidateInvitationCodeSchema = z.object({
 });
 
 // Asset Upload Validation
-export const SupportedImageMimeTypes = ['image/jpeg', 'image/png', 'image/webp'] as const;
-export const SupportedAudioMimeTypes = ['audio/mpeg', 'audio/mp3', 'audio/mp4', 'audio/x-m4a'] as const;
+export const SupportedImageMimeTypes = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+  'image/svg+xml',
+] as const;
+
+export const SupportedAudioMimeTypes = [
+  'audio/mpeg',
+  'audio/mp3',
+  'audio/mp4',
+  'audio/x-m4a',
+  'audio/wav',
+  'audio/webm',
+  'audio/ogg',
+  'audio/aac',
+] as const;
+
+export const SupportedVideoMimeTypes = [
+  'video/mp4',
+  'video/webm',
+  'video/quicktime',
+  'video/ogg',
+] as const;
+
+export const SupportedAssetMimeTypes = [
+  ...SupportedImageMimeTypes,
+  ...SupportedAudioMimeTypes,
+  ...SupportedVideoMimeTypes,
+] as const;
 
 export const AssetUploadMetadataSchema = z.object({
   experienceId: z.string().uuid(),
@@ -163,8 +192,12 @@ export const AssetUploadMetadataSchema = z.object({
     .number()
     .int()
     .positive()
-    .max(25 * 1024 * 1024, 'File size cannot exceed 25MB'),
-  mimeType: z.enum([...SupportedImageMimeTypes, ...SupportedAudioMimeTypes]),
+    .max(100 * 1024 * 1024, 'File size cannot exceed 100MB'),
+  mimeType: z.enum([
+    ...SupportedImageMimeTypes,
+    ...SupportedAudioMimeTypes,
+    ...SupportedVideoMimeTypes,
+  ]),
 });
 
 // Moderation & Permissions

@@ -77,7 +77,7 @@ describe('Experiences & Assets API Routes', () => {
     expect(body.error.code).toBe('VALIDATION_ERROR');
   });
 
-  it('rejects asset upload requests exceeding 25MB limit', async () => {
+  it('rejects asset upload requests exceeding 100MB limit', async () => {
     const res = await app.request('/api/v1/experiences/00000000-0000-0000-0000-000000000002/assets/upload-token', {
       method: 'POST',
       headers: {
@@ -86,7 +86,7 @@ describe('Experiences & Assets API Routes', () => {
       },
       body: JSON.stringify({
         filename: 'huge-video.mp4',
-        fileSize: 30 * 1024 * 1024, // 30MB > 25MB
+        fileSize: 120 * 1024 * 1024, // 120MB > 100MB
         mimeType: 'image/png',
       }),
     });

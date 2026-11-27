@@ -17,6 +17,8 @@ import {
   Film,
   Square,
   Check,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
 import type {
   PhotoFrameContent,
@@ -60,6 +62,9 @@ export function PropertiesInspector() {
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [audioPreviewPlaying, setAudioPreviewPlaying] = useState(false);
+  const [isUploadingMedia, setIsUploadingMedia] = useState(false);
+  const [uploadSuccessMessage, setUploadSuccessMessage] = useState<string | null>(null);
+  const [uploadErrorMessage, setUploadErrorMessage] = useState<string | null>(null);
 
   const selectedObject = scene?.objects.find((o) => o.id === selectedObjectId);
 
@@ -154,15 +159,138 @@ export function PropertiesInspector() {
     updateObjectTransform(selectedObject.id, { scale: newScale }, true);
   };
 
+  // Core upload helper that directly posts to the API and stores in Supabase + PostgreSQL
+  const uploadAssetFile = async (
+    file: File | Blob,
+    filename: string,
+    mimeType: string,
+    targetMediaType: 'image' | 'video' | 'audio'
+  ): Promise<{ assetId: string; publicUrl: string; storagePath: string } | null> => {
+    if (!experienceId || !session?.access_token) {
+      setUploadErrorMessage('Authentication session required to save to database.');
+      return null;
+    }
+
+    setIsUploadingMedia(true);
+    setUploadErrorMessage(null);
+    setUploadSuccessMessage(null);
+
+    try {
+      // 1. Direct multipart upload to /api/v1/experiences/:id/assets/upload
+      const formData = new FormData();
+      formData.append('file', file, filename);
+
+      const res = await fetch(`/api/v1/experiences/${experienceId}/assets/upload`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: formData,
+      });
+
+      const json = await res.json().catch(() => null);
+
+      if (res.ok && json?.success && json.data) {
+        const { assetId, id, publicUrl, storagePath } = json.data;
+        const realId = assetId || id;
+        const realUrl = publicUrl || storagePath;
+
+        addAsset({
+          id: realId,
+          experienceId,
+          ownerId: session.user.id,
+          assetType: targetMediaType,
+          storagePath: storagePath || '',
+          publicUrl: realUrl,
+          mimeType,
+          fileSize: file.size,
+          metadata: { originalFilename: filename, mediaType: targetMediaType },
+          processingStatus: 'ready',
+          createdAt: new Date().toISOString(),
+        });
+
+        setIsUploadingMedia(false);
+        setUploadSuccessMessage('✓ Saved to museum archives & database!');
+        setTimeout(() => setUploadSuccessMessage(null), 4000);
+
+        return { assetId: realId, publicUrl: realUrl, storagePath };
+      }
+
+      // 2. Fallback to pre-signed upload token
+      const tokenRes = await fetch(`/api/v1/experiences/${experienceId}/assets/upload-token`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          filename,
+          fileSize: file.size,
+          mimeType,
+        }),
+      });
+
+      const tokenJson = await tokenRes.json().catch(() => null);
+      if (!tokenRes.ok || !tokenJson?.success) {
+        throw new Error(tokenJson?.error?.message || json?.error?.message || 'Upload authorization failed');
+      }
+
+      const { assetId, storagePath, signedUrl, publicUrl } = tokenJson.data;
+      if (signedUrl) {
+        const putRes = await fetch(signedUrl, {
+          method: 'PUT',
+          headers: { 'Content-Type': mimeType },
+          body: file,
+        });
+        if (!putRes.ok) {
+          throw new Error(`Storage upload failed with HTTP ${putRes.status}`);
+        }
+      }
+
+      await fetch(`/api/v1/experiences/${experienceId}/assets/${assetId}/confirm`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+
+      const realUrl = publicUrl || storagePath;
+
+      addAsset({
+        id: assetId,
+        experienceId,
+        ownerId: session.user.id,
+        assetType: targetMediaType,
+        storagePath,
+        publicUrl: realUrl,
+        mimeType,
+        fileSize: file.size,
+        metadata: { originalFilename: filename, mediaType: targetMediaType },
+        processingStatus: 'ready',
+        createdAt: new Date().toISOString(),
+      });
+
+      setIsUploadingMedia(false);
+      setUploadSuccessMessage('✓ Saved to museum archives & database!');
+      setTimeout(() => setUploadSuccessMessage(null), 4000);
+
+      return { assetId, publicUrl: realUrl, storagePath };
+    } catch (err: any) {
+      console.error('Upload failed:', err);
+      setIsUploadingMedia(false);
+      setUploadErrorMessage(err.message || 'Failed to save media to database');
+      return null;
+    }
+  };
+
   // Upload Photo or Video from user's device
   const handlePhotoFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !selectedObject) return;
 
     const isVideo = file.type.startsWith('video');
-    const mediaType = isVideo ? 'video' : 'image';
+    const mediaType: 'video' | 'image' = isVideo ? 'video' : 'image';
     const localUrl = URL.createObjectURL(file);
 
+    // Optimistic local preview
     updateObjectContent(selectedObject.id, {
       assetId: file.name,
       assetUrl: localUrl,
@@ -170,47 +298,15 @@ export function PropertiesInspector() {
       caption: (selectedObject.content as any).caption || file.name.replace(/\.[^/.]+$/, ''),
     });
 
-    if (session?.access_token && experienceId) {
-      try {
-        const tokenRes = await fetch(`/api/v1/experiences/${experienceId}/assets/upload-token`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${session.access_token}`,
-          },
-          body: JSON.stringify({
-            filename: file.name,
-            fileSize: file.size,
-            mimeType: file.type,
-          }),
-        });
-        const tokenJson = await tokenRes.json().catch(() => null);
-        if (tokenRes.ok && tokenJson?.success && tokenJson.data.signedUrl) {
-          await fetch(tokenJson.data.signedUrl, {
-            method: 'PUT',
-            headers: { 'Content-Type': file.type },
-            body: file,
-          });
-          await fetch(`/api/v1/experiences/${experienceId}/assets/${tokenJson.data.assetId}/confirm`, {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${session.access_token}` },
-          });
-          addAsset({
-            id: tokenJson.data.assetId,
-            experienceId,
-            ownerId: session.user.id,
-            assetType: isVideo ? 'video' : 'image',
-            storagePath: tokenJson.data.storagePath,
-            mimeType: file.type,
-            fileSize: file.size,
-            metadata: { originalFilename: file.name },
-            processingStatus: 'ready',
-            createdAt: new Date().toISOString(),
-          });
-        }
-      } catch (err) {
-        console.warn('Background upload skipped or offline:', err);
-      }
+    const result = await uploadAssetFile(file, file.name, file.type, mediaType);
+    if (result && selectedObject) {
+      // Update object with real persistent storage URL and mark unsaved to trigger DB draft save
+      updateObjectContent(selectedObject.id, {
+        assetId: result.assetId,
+        assetUrl: result.publicUrl,
+        mediaType,
+      });
+      useStudioStore.getState().setSaveStatus('unsaved');
     }
   };
 
@@ -226,47 +322,13 @@ export function PropertiesInspector() {
       label: (selectedObject.content as any).label || file.name.replace(/\.[^/.]+$/, ''),
     });
 
-    if (session?.access_token && experienceId) {
-      try {
-        const tokenRes = await fetch(`/api/v1/experiences/${experienceId}/assets/upload-token`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${session.access_token}`,
-          },
-          body: JSON.stringify({
-            filename: file.name,
-            fileSize: file.size,
-            mimeType: file.type,
-          }),
-        });
-        const tokenJson = await tokenRes.json().catch(() => null);
-        if (tokenRes.ok && tokenJson?.success && tokenJson.data.signedUrl) {
-          await fetch(tokenJson.data.signedUrl, {
-            method: 'PUT',
-            headers: { 'Content-Type': file.type },
-            body: file,
-          });
-          await fetch(`/api/v1/experiences/${experienceId}/assets/${tokenJson.data.assetId}/confirm`, {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${session.access_token}` },
-          });
-          addAsset({
-            id: tokenJson.data.assetId,
-            experienceId,
-            ownerId: session.user.id,
-            assetType: 'audio',
-            storagePath: tokenJson.data.storagePath,
-            mimeType: file.type,
-            fileSize: file.size,
-            metadata: { originalFilename: file.name },
-            processingStatus: 'ready',
-            createdAt: new Date().toISOString(),
-          });
-        }
-      } catch (err) {
-        console.warn('Background audio upload skipped or offline:', err);
-      }
+    const result = await uploadAssetFile(file, file.name, file.type, 'audio');
+    if (result && selectedObject) {
+      updateObjectContent(selectedObject.id, {
+        audioAssetId: result.assetId,
+        audioUrl: result.publicUrl,
+      });
+      useStudioStore.getState().setSaveStatus('unsaved');
     }
   };
 
@@ -284,17 +346,30 @@ export function PropertiesInspector() {
         }
       };
 
-      mediaRecorder.onstop = () => {
+      mediaRecorder.onstop = async () => {
         const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
         const localAudioUrl = URL.createObjectURL(audioBlob);
+        const voiceFileName = `voice-note-${Date.now()}.webm`;
+
         if (selectedObject) {
           updateObjectContent(selectedObject.id, {
-            audioAssetId: 'recorded-voice-note.webm',
+            audioAssetId: voiceFileName,
             audioUrl: localAudioUrl,
             label: (selectedObject.content as any).label || 'Recorded Voice Note',
           });
         }
         stream.getTracks().forEach((track) => track.stop());
+
+        // Upload recorded audio directly to server & database
+        const voiceFile = new File([audioBlob], voiceFileName, { type: 'audio/webm' });
+        const result = await uploadAssetFile(voiceFile, voiceFileName, 'audio/webm', 'audio');
+        if (result && selectedObject) {
+          updateObjectContent(selectedObject.id, {
+            audioAssetId: result.assetId,
+            audioUrl: result.publicUrl,
+          });
+          useStudioStore.getState().setSaveStatus('unsaved');
+        }
       };
 
       mediaRecorder.start();
@@ -345,7 +420,13 @@ export function PropertiesInspector() {
           imageUrl?: string;
           mediaType?: 'image' | 'video';
         };
-        const imageAssets = assets.filter((a) => a.assetType === 'image');
+        const imageAssets = assets.filter(
+          (a) =>
+            a.assetType === 'image' ||
+            a.assetType === 'video' ||
+            a.mimeType?.startsWith('image') ||
+            a.mimeType?.startsWith('video')
+        );
         const mediaUrl = content.assetUrl || content.imageUrl;
         const isVideo =
           content.mediaType === 'video' ||
@@ -367,6 +448,26 @@ export function PropertiesInspector() {
               <label className="block text-xs font-semibold text-neutral-700 mb-1">
                 Archival Photo or Video
               </label>
+
+              {/* Upload Status Banners */}
+              {isUploadingMedia && (
+                <div className="mb-2 p-2.5 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-800 flex items-center gap-2">
+                  <Loader2 className="w-4 h-4 text-blue-600 animate-spin flex-shrink-0" />
+                  <span>Uploading media to museum archives & database...</span>
+                </div>
+              )}
+              {uploadSuccessMessage && (
+                <div className="mb-2 p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800 flex items-center gap-2">
+                  <Check className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                  <span>{uploadSuccessMessage}</span>
+                </div>
+              )}
+              {uploadErrorMessage && (
+                <div className="mb-2 p-2.5 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0" />
+                  <span>{uploadErrorMessage}</span>
+                </div>
+              )}
 
               {mediaUrl ? (
                 <div className="p-3 bg-white rounded-xl border border-ivory-300 shadow-2xs space-y-2.5">
@@ -446,17 +547,22 @@ export function PropertiesInspector() {
                     value={content.assetId}
                     onChange={(e) => {
                       const selected = imageAssets.find((a) => a.id === e.target.value);
+                      const isSelectedVideo =
+                        selected?.assetType === 'video' ||
+                        selected?.mimeType?.startsWith('video');
                       updateObjectContent(selectedObject.id, {
                         assetId: e.target.value,
-                        assetUrl: selected?.storagePath || '',
+                        assetUrl: selected?.publicUrl || selected?.storagePath || '',
+                        mediaType: isSelectedVideo ? 'video' : 'image',
                       });
+                      useStudioStore.getState().setSaveStatus('unsaved');
                     }}
                     className="w-full text-xs p-2 bg-white border border-ivory-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-terracotta-500"
                   >
                     <option value="placeholder-photo">Placeholder Archival Cameo</option>
                     {imageAssets.map((asset) => (
                       <option key={asset.id} value={asset.id}>
-                        {asset.metadata.originalFilename || asset.id}
+                        {asset.metadata.originalFilename || asset.id} {asset.assetType === 'video' ? '(Video)' : ''}
                       </option>
                     ))}
                   </select>
@@ -659,7 +765,9 @@ export function PropertiesInspector() {
         const content = selectedObject.content as unknown as AudioPlayerContent & {
           audioUrl?: string;
         };
-        const audioAssets = assets.filter((a) => a.assetType === 'audio');
+        const audioAssets = assets.filter(
+          (a) => a.assetType === 'audio' || a.mimeType?.startsWith('audio')
+        );
 
         return (
           <div className="space-y-4">
@@ -690,6 +798,26 @@ export function PropertiesInspector() {
               <label className="block text-xs font-semibold text-neutral-700 mb-1">
                 Audio Source
               </label>
+
+              {/* Upload Status Banners */}
+              {isUploadingMedia && (
+                <div className="mb-2 p-2.5 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-800 flex items-center gap-2">
+                  <Loader2 className="w-4 h-4 text-blue-600 animate-spin flex-shrink-0" />
+                  <span>Uploading audio to museum archives & database...</span>
+                </div>
+              )}
+              {uploadSuccessMessage && (
+                <div className="mb-2 p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs text-emerald-800 flex items-center gap-2">
+                  <Check className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                  <span>{uploadSuccessMessage}</span>
+                </div>
+              )}
+              {uploadErrorMessage && (
+                <div className="mb-2 p-2.5 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0" />
+                  <span>{uploadErrorMessage}</span>
+                </div>
+              )}
 
               {content.audioUrl ? (
                 <div className="p-3 bg-white rounded-xl border border-ivory-300 shadow-2xs space-y-3">
@@ -802,8 +930,9 @@ export function PropertiesInspector() {
                       const selected = audioAssets.find((a) => a.id === e.target.value);
                       updateObjectContent(selectedObject.id, {
                         audioAssetId: e.target.value,
-                        audioUrl: selected?.storagePath || '',
+                        audioUrl: selected?.publicUrl || selected?.storagePath || '',
                       });
+                      useStudioStore.getState().setSaveStatus('unsaved');
                     }}
                     className="w-full text-xs p-2 bg-white border border-ivory-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-terracotta-500"
                   >
