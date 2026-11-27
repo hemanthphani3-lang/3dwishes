@@ -97,7 +97,7 @@ const initialTelemetry: PlayerTelemetry = {
 
 export const useEngineStore = create<EngineState>((set) => ({
   graphicsQuality: detectTouchDevice() ? 'medium' : 'high',
-  cameraMode: 'first-person',
+  cameraMode: 'third-person',
   isPointerLocked: false,
   isTouchDevice: detectTouchDevice(),
   engineReady: false,
