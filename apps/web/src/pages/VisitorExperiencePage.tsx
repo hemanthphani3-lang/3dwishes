@@ -86,9 +86,9 @@ export function VisitorExperiencePage() {
       setError(null);
       try {
         const res = await fetch(`/api/v1/experiences/${experienceId}/public`);
-        const json = await res.json();
-        if (!res.ok || !json.success) {
-          throw new Error(json.error?.message || 'Experience could not be loaded');
+        const json = await res.json().catch(() => null);
+        if (!res.ok || !json?.success) {
+          throw new Error(json?.error?.message || `Experience could not be loaded (${res.status})`);
         }
         setData(json.data);
       } catch (err: any) {

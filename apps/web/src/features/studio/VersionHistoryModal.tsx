@@ -51,11 +51,11 @@ export function VersionHistoryModal({
             Authorization: `Bearer ${accessToken}`,
           },
         });
-        const data = await res.json();
-        if (data.success) {
+        const data = await res.json().catch(() => null);
+        if (data?.success) {
           setVersions(data.data);
         } else {
-          setError(data.error?.message || 'Failed to load version history');
+          setError(data?.error?.message || 'Failed to load version history');
         }
       } catch (err: any) {
         setError(err.message || 'Error loading version history');
@@ -93,9 +93,9 @@ export function VersionHistoryModal({
         body: JSON.stringify({ versionNumber }),
       });
 
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error?.message || 'Rollback failed');
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error?.message || `Rollback failed (${res.status})`);
       }
 
       // Update studio store with the restored draft scene

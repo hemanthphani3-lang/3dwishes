@@ -77,9 +77,11 @@ export function AssetManagerDrawer() {
         }),
       });
 
-      const tokenJson = await tokenRes.json();
-      if (!tokenRes.ok || !tokenJson.success) {
-        throw new Error(tokenJson.error?.message || 'Failed to acquire upload authorization');
+      const tokenJson = await tokenRes.json().catch(() => null);
+      if (!tokenRes.ok || !tokenJson?.success) {
+        throw new Error(
+          tokenJson?.error?.message || `Failed to acquire upload authorization (${tokenRes.status})`
+        );
       }
 
       const { assetId, storagePath, signedUrl } = tokenJson.data;
@@ -109,9 +111,11 @@ export function AssetManagerDrawer() {
         },
       });
 
-      const confirmJson = await confirmRes.json();
-      if (!confirmRes.ok || !confirmJson.success) {
-        throw new Error(confirmJson.error?.message || 'Failed to confirm asset upload');
+      const confirmJson = await confirmRes.json().catch(() => null);
+      if (!confirmRes.ok || !confirmJson?.success) {
+        throw new Error(
+          confirmJson?.error?.message || `Failed to confirm asset upload (${confirmRes.status})`
+        );
       }
 
       const isAudio = file.type.startsWith('audio');

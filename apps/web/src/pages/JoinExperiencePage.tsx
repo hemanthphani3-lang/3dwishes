@@ -22,10 +22,10 @@ export function JoinExperiencePage() {
 
     try {
       const res = await fetch(`/api/v1/invitations/validate?code=${encodeURIComponent(trimmed)}`);
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
 
-      if (!res.ok || !data.success) {
-        throw new Error(data.error?.message || 'Invalid or expired invitation code');
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error?.message || `Invalid or expired invitation code (${res.status})`);
       }
 
       // Valid invitation! Redirect to the experience

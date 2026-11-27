@@ -71,8 +71,8 @@ export function PublishModal({
             Authorization: `Bearer ${accessToken}`,
           },
         });
-        const data = await res.json();
-        if (data.success) {
+        const data = await res.json().catch(() => null);
+        if (data?.success) {
           setInvitations(data.data);
         }
       } catch (err) {
@@ -102,9 +102,9 @@ export function PublishModal({
         body: JSON.stringify({ confirmSnapshot: true }),
       });
 
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error?.message || 'Failed to publish experience');
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error?.message || `Failed to publish experience (${res.status})`);
       }
 
       setPublishedVersion(data.data.version.version_number);
@@ -131,9 +131,9 @@ export function PublishModal({
         body: JSON.stringify({ expiresInHours }),
       });
 
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error?.message || 'Failed to create invitation');
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error?.message || `Failed to create invitation (${res.status})`);
       }
 
       setCreatedInvite({ code: data.data.code, token: data.data.token });
@@ -141,8 +141,8 @@ export function PublishModal({
       const listRes = await fetch(`/api/v1/experiences/${experienceId}/invitations`, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
-      const listData = await listRes.json();
-      if (listData.success) {
+      const listData = await listRes.json().catch(() => null);
+      if (listData?.success) {
         setInvitations(listData.data);
       }
     } catch (err: any) {
@@ -159,8 +159,8 @@ export function PublishModal({
         method: 'DELETE',
         headers: { Authorization: `Bearer ${accessToken}` },
       });
-      const data = await res.json();
-      if (data.success) {
+      const data = await res.json().catch(() => null);
+      if (data?.success) {
         setInvitations((prev) =>
           prev.map((inv) => (inv.id === invitationId ? { ...inv, status: 'revoked' } : inv))
         );

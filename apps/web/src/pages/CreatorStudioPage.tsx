@@ -74,9 +74,9 @@ export function CreatorStudioPage() {
           );
         }
 
-        const json = await res.json();
-        if (!json.success || !json.data) {
-          throw new Error(json.error?.message || 'Invalid experience response');
+        const json = await res.json().catch(() => null);
+        if (!json?.success || !json?.data) {
+          throw new Error(json?.error?.message || 'Invalid experience response');
         }
 
         const exp = json.data;
@@ -160,9 +160,9 @@ export function CreatorStudioPage() {
           }),
         });
 
-        const json = await res.json();
-        if (!res.ok || !json.success) {
-          throw new Error(json.error?.message || 'Failed to save draft to server');
+        const json = await res.json().catch(() => null);
+        if (!res.ok || !json?.success) {
+          throw new Error(json?.error?.message || `Failed to save draft to server (${res.status})`);
         }
 
         markSaved();

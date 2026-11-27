@@ -57,9 +57,12 @@ export function TemplatesPage() {
         }),
       });
 
-      const json = await res.json();
-      if (!res.ok || !json.success) {
-        throw new Error(json.error?.message || 'Failed to initialize experience from template');
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        throw new Error(
+          json?.error?.message ||
+            `Failed to initialize experience from template (${res.status} ${res.statusText})`
+        );
       }
 
       navigate(`/studio/${json.data.id}`);
