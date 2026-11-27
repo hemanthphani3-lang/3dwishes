@@ -104,3 +104,8 @@ export function createMultiplayerServerConfig() {
     messageTypes: MultiplayerMessageType,
   };
 }
+
+export * from './rooms/ExperienceRoom';
+export * from './rooms/schema/PlayerState';
+export * from './rooms/schema/ExperienceRoomState';
+export * from './services/roomAuthService';

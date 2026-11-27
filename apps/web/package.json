@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@experience-platform/design-system": "workspace:*",
+    "@experience-platform/multiplayer-protocol": "workspace:*",
     "@experience-platform/scene-schema": "workspace:*",
     "@experience-platform/shared-types": "workspace:*",
     "@experience-platform/template-engine": "workspace:*",

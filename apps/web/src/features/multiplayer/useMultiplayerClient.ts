@@ -1,0 +1,291 @@
+import { useEffect, useRef, useState, useCallback } from 'react';
+import {
+  MultiplayerMessageType,
+  type PlayerStateDTO,
+  type RoomInitDTO,
+  type ChatMessageBroadcastDTO,
+  type InteractionBroadcastDTO,
+  type Coordinate3D,
+} from '@experience-platform/multiplayer-protocol';
+import type { AvatarConfig } from '@experience-platform/shared-types';
+
+export type MultiplayerConnectionStatus =
+  | 'disconnected'
+  | 'connecting'
+  | 'connected'
+  | 'reconnecting'
+  | 'error';
+
+export interface UseMultiplayerOptions {
+  experienceId?: string;
+  authToken?: string;
+  guestName?: string;
+  avatarConfig?: AvatarConfig;
+  enabled?: boolean;
+}
+
+export function useMultiplayerClient({
+  experienceId,
+  authToken,
+  guestName,
+  avatarConfig,
+  enabled = true,
+}: UseMultiplayerOptions) {
+  const [connectionStatus, setConnectionStatus] = useState<MultiplayerConnectionStatus>('disconnected');
+  const [localSessionId, setLocalSessionId] = useState<string | null>(null);
+  const [activePlayers, setActivePlayers] = useState<Map<string, PlayerStateDTO>>(new Map());
+  const [chatMessages, setChatMessages] = useState<ChatMessageBroadcastDTO[]>([]);
+  const [lastInteraction, setLastInteraction] = useState<InteractionBroadcastDTO | null>(null);
+  const [latencyMs, setLatencyMs] = useState<number>(0);
+
+  const wsRef = useRef<WebSocket | null>(null);
+  const pingTimestampRef = useRef<number>(0);
+  const lastMoveSentRef = useRef<number>(0);
+  const lastSentPosRef = useRef<Coordinate3D>([0, 0, 0]);
+  const lastSentRotRef = useRef<Coordinate3D>([0, 0, 0]);
+  const reconnectAttemptsRef = useRef<number>(0);
+  const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Connect / Reconnect routine
+  const connect = useCallback(() => {
+    if (!experienceId || !enabled) return;
+
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      return;
+    }
+
+    setConnectionStatus((prev) => (prev === 'connected' ? 'reconnecting' : 'connecting'));
+
+    // Construct WebSocket URL dynamically matching current protocol and host
+    const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const wsUrl =
+      (import.meta as any).env?.VITE_MULTIPLAYER_WS_URL ||
+      `${wsProtocol}//${window.location.host}/room/${experienceId}`;
+
+    try {
+      const socket = new WebSocket(wsUrl);
+      wsRef.current = socket;
+
+      socket.onopen = () => {
+        setConnectionStatus('connected');
+        reconnectAttemptsRef.current = 0;
+
+        // Send JOIN_AUTH message immediately upon opening
+        socket.send(
+          JSON.stringify({
+            type: MultiplayerMessageType.JOIN_AUTH,
+            payload: {
+              experienceId,
+              authToken,
+              guestName,
+              avatarConfig,
+            },
+          })
+        );
+      };
+
+      socket.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          switch (msg.type) {
+            case MultiplayerMessageType.ROOM_INIT: {
+              const initData = msg.payload as RoomInitDTO;
+              const remoteMap = new Map<string, PlayerStateDTO>();
+
+              for (const [sId, p] of Object.entries(initData.players)) {
+                // Find our own session ID by checking matching user ID or guest credentials
+                if (p.displayName === guestName || (authToken && p.userId)) {
+                  setLocalSessionId(sId);
+                } else {
+                  remoteMap.set(sId, p);
+                }
+              }
+              setActivePlayers(remoteMap);
+              break;
+            }
+
+            case MultiplayerMessageType.PLAYER_JOINED: {
+              const newPlayer = msg.payload as PlayerStateDTO;
+              setActivePlayers((prev) => {
+                const next = new Map(prev);
+                next.set(newPlayer.sessionId, newPlayer);
+                return next;
+              });
+              break;
+            }
+
+            case MultiplayerMessageType.PLAYER_LEFT: {
+              const { sessionId } = msg.payload;
+              setActivePlayers((prev) => {
+                const next = new Map(prev);
+                next.delete(sessionId);
+                return next;
+              });
+              break;
+            }
+
+            case MultiplayerMessageType.PLAYER_UPDATE: {
+              const updated = msg.payload as PlayerStateDTO;
+              setActivePlayers((prev) => {
+                const next = new Map(prev);
+                next.set(updated.sessionId, updated);
+                return next;
+              });
+              break;
+            }
+
+            case MultiplayerMessageType.CHAT_MESSAGE: {
+              const chatMsg = msg.payload as ChatMessageBroadcastDTO;
+              setChatMessages((prev) => [...prev.slice(-49), chatMsg]);
+              break;
+            }
+
+            case MultiplayerMessageType.INTERACTION_BROADCAST: {
+              setLastInteraction(msg.payload as InteractionBroadcastDTO);
+              break;
+            }
+
+            case MultiplayerMessageType.PONG: {
+              if (pingTimestampRef.current > 0) {
+                setLatencyMs(Date.now() - pingTimestampRef.current);
+              }
+              break;
+            }
+          }
+        } catch {
+          // Ignore malformed packet
+        }
+      };
+
+      socket.onerror = () => {
+        // Socket errors handled in onclose
+      };
+
+      socket.onclose = () => {
+        setConnectionStatus('disconnected');
+        wsRef.current = null;
+
+        // Auto-reconnect with exponential backoff (up to 5 attempts)
+        if (enabled && reconnectAttemptsRef.current < 5) {
+          const delay = Math.min(1000 * Math.pow(2, reconnectAttemptsRef.current), 10000);
+          reconnectAttemptsRef.current += 1;
+          reconnectTimeoutRef.current = setTimeout(() => {
+            connect();
+          }, delay);
+        }
+      };
+    } catch {
+      setConnectionStatus('error');
+    }
+  }, [experienceId, authToken, guestName, avatarConfig, enabled]);
+
+  // Establish connection on mount or experience change
+  useEffect(() => {
+    connect();
+
+    // 15-second ping heartbeat
+    const pingInterval = setInterval(() => {
+      if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+        pingTimestampRef.current = Date.now();
+        wsRef.current.send(
+          JSON.stringify({
+            type: MultiplayerMessageType.PING,
+            payload: { timestamp: pingTimestampRef.current },
+          })
+        );
+      }
+    }, 15000);
+
+    return () => {
+      clearInterval(pingInterval);
+      if (reconnectTimeoutRef.current) {
+        clearTimeout(reconnectTimeoutRef.current);
+      }
+      if (wsRef.current) {
+        wsRef.current.close();
+        wsRef.current = null;
+      }
+    };
+  }, [connect]);
+
+  // Send local movement to server (throttled at 20Hz / 50ms)
+  const sendMovement = useCallback(
+    (position: Coordinate3D, rotation: Coordinate3D, animationState: 'idle' | 'walking' | 'running' = 'idle') => {
+      if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
+
+      const now = Date.now();
+      if (now - lastMoveSentRef.current < 50) {
+        // Enforce 20Hz cap
+        return;
+      }
+
+      // Check delta to avoid sending redundant stationary updates
+      const dx = Math.abs(position[0] - lastSentPosRef.current[0]);
+      const dy = Math.abs(position[1] - lastSentPosRef.current[1]);
+      const dz = Math.abs(position[2] - lastSentPosRef.current[2]);
+      const dry = Math.abs(rotation[1] - lastSentRotRef.current[1]);
+
+      if (dx < 0.005 && dy < 0.005 && dz < 0.005 && dry < 0.01 && animationState === 'idle') {
+        return;
+      }
+
+      lastMoveSentRef.current = now;
+      lastSentPosRef.current = position;
+      lastSentRotRef.current = rotation;
+
+      wsRef.current.send(
+        JSON.stringify({
+          type: MultiplayerMessageType.MOVE_INPUT,
+          payload: {
+            position,
+            rotation,
+            animationState,
+            timestamp: now,
+          },
+        })
+      );
+    },
+    []
+  );
+
+  // Send chat message
+  const sendChat = useCallback((content: string) => {
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN || !content.trim()) return;
+
+    wsRef.current.send(
+      JSON.stringify({
+        type: MultiplayerMessageType.SEND_CHAT,
+        payload: {
+          content: content.trim(),
+        },
+      })
+    );
+  }, []);
+
+  // Send exhibit interaction
+  const sendInteraction = useCallback((objectId: string, action: 'inspect' | 'play_audio' | 'stop_audio' | 'touch') => {
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
+
+    wsRef.current.send(
+      JSON.stringify({
+        type: MultiplayerMessageType.INTERACT,
+        payload: {
+          objectId,
+          action,
+        },
+      })
+    );
+  }, []);
+
+  return {
+    connectionStatus,
+    localSessionId,
+    activePlayers,
+    chatMessages,
+    lastInteraction,
+    latencyMs,
+    sendMovement,
+    sendChat,
+    sendInteraction,
+  };
+}

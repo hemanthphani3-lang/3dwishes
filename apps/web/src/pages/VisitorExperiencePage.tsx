@@ -22,8 +22,12 @@ import { SceneObjectRenderer } from '../features/objects/SceneObjectRenderer';
 import { PlayerController } from '../features/engine/physics/PlayerController';
 import { InteractionRaycaster } from '../features/engine/interaction/InteractionRaycaster';
 import { useEngineStore } from '../stores/useEngineStore';
+import { useAuthStore } from '../stores/useAuthStore';
 import { ExhibitInspectionModal } from '../features/visitor/ExhibitInspectionModal';
 import { queueInteract } from '../features/engine/input/inputState';
+import { useMultiplayerClient } from '../features/multiplayer/useMultiplayerClient';
+import { RemotePlayerAvatar } from '../features/multiplayer/RemotePlayerAvatar';
+import { MultiplayerChatDrawer } from '../features/multiplayer/MultiplayerChatDrawer';
 
 interface PublicExperienceData {
   experience: {
@@ -69,6 +73,29 @@ export function VisitorExperiencePage() {
   const lastInteraction = useEngineStore((s) => s.lastInteraction);
   const clearLastInteraction = useEngineStore((s) => s.clearLastInteraction);
   const isPointerLocked = useEngineStore((s) => s.isPointerLocked);
+
+  const { session } = useAuthStore();
+  const [isChatOpen, setIsChatOpen] = useState(false);
+  const guestName =
+    session?.user?.user_metadata?.display_name ||
+    (typeof window !== 'undefined' ? sessionStorage.getItem('visitor_name') : null) ||
+    `Visitor ${Math.floor(1000 + Math.random() * 9000)}`;
+
+  // Authoritative multiplayer synchronization client
+  const {
+    connectionStatus,
+    activePlayers,
+    chatMessages,
+    sendMovement,
+    sendChat,
+    sendInteraction,
+  } = useMultiplayerClient({
+    experienceId,
+    authToken: session?.access_token,
+    guestName,
+    avatarConfig: session?.user?.user_metadata?.avatar_config,
+    enabled: Boolean(experienceId && data),
+  });
 
   // Initialize guest session ID in sessionStorage
   useEffect(() => {
@@ -218,15 +245,28 @@ export function VisitorExperiencePage() {
             <PlayerController
               spawnPosition={sceneData.spawn.position}
               spawnRotation={sceneData.spawn.rotation}
+              onMovementChange={sendMovement}
             />
             <InteractionRaycaster />
+
+            {/* Remote Multiplayer Visitors */}
+            {Array.from(activePlayers.values()).map((remotePlayer) => (
+              <RemotePlayerAvatar
+                key={remotePlayer.sessionId}
+                player={remotePlayer}
+                isCurator={creator.id === remotePlayer.userId}
+              />
+            ))}
 
             {/* Scene exhibits */}
             {sceneData.objects.map((obj) => (
               <SceneObjectRenderer
                 key={obj.id}
                 object={obj}
-                onInspect={(clickedObj) => setInspectedObject(clickedObj)}
+                onInspect={(clickedObj) => {
+                  setInspectedObject(clickedObj);
+                  sendInteraction(clickedObj.id, 'inspect');
+                }}
               />
             ))}
           </Physics>
@@ -245,6 +285,10 @@ export function VisitorExperiencePage() {
               <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.2 bg-terracotta-50 text-terracotta-700 rounded-full border border-terracotta-200">
                 v{currentVersion.versionNumber}
               </span>
+              <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 text-[10px] font-semibold border border-emerald-200">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                <span>{activePlayers.size + 1} Exploring Gallery</span>
+              </div>
             </div>
             <div className="text-[11px] text-neutral-500 flex items-center gap-1.5">
               <span>Curated by</span>
@@ -398,6 +442,17 @@ export function VisitorExperiencePage() {
       <ExhibitInspectionModal
         object={inspectedObject}
         onClose={() => setInspectedObject(null)}
+      />
+
+      {/* Real-time Multiplayer Chat & Visitor Roster Overlay */}
+      <MultiplayerChatDrawer
+        connectionStatus={connectionStatus}
+        activePlayers={activePlayers}
+        chatMessages={chatMessages}
+        onSendMessage={sendChat}
+        curatorDisplayName={creator.displayName}
+        isOpen={isChatOpen}
+        onToggle={() => setIsChatOpen(!isChatOpen)}
       />
     </div>
   );

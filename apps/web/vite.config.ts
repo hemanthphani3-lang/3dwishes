@@ -19,6 +19,11 @@ export default defineConfig(({ mode }) => {
           target: apiTarget,
           changeOrigin: true,
         },
+        '/room': {
+          target: 'ws://localhost:2567',
+          ws: true,
+          changeOrigin: true,
+        },
       },
     },
     build: {

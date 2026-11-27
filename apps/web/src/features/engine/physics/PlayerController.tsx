@@ -17,6 +17,11 @@ export interface PlayerControllerProps {
   spawnPosition?: [number, number, number];
   spawnRotation?: [number, number, number];
   driveCamera?: boolean;
+  onMovementChange?: (
+    position: [number, number, number],
+    rotation: [number, number, number],
+    animationState: 'idle' | 'walking' | 'running'
+  ) => void;
 }
 
 const WALK_SPEED = 4.5;
@@ -41,6 +46,7 @@ export function PlayerController({
   spawnPosition = [0, 0.2, 7],
   spawnRotation = [0, 0, 0],
   driveCamera = true,
+  onMovementChange,
 }: PlayerControllerProps) {
   const safeSpawn = sanitizeSpawnPosition(spawnPosition);
   const bodyRef = useRef<RapierRigidBody>(null);
@@ -247,6 +253,17 @@ export function PlayerController({
         speed,
         fps: currentFpsRef.current,
       });
+
+      // 8. Stream movement to authoritative multiplayer room server
+      if (onMovementChange) {
+        const isMoving = Math.hypot(vx, vz) > 0.1;
+        const animationState = isMoving ? (engineInput.sprint ? 'running' : 'walking') : 'idle';
+        onMovementChange(
+          [pos.x, pos.y, pos.z],
+          [pitchRef.current, yawRef.current, 0],
+          animationState
+        );
+      }
     }
   });
 
