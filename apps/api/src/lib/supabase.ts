@@ -107,7 +107,7 @@ export async function checkServerSupabaseHealth(
   }
 
   try {
-    const authRes = await fetch(`${resolved.url}/auth/v1/health`, {
+    const authRes: any = await fetch(`${resolved.url}/auth/v1/health`, {
       headers: { apikey: resolved.publicKey },
     });
 

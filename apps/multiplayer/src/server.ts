@@ -25,7 +25,7 @@ async function syncExperienceConfigFromApi(experienceId: string, room: Experienc
   if (!process.env.API_URL) return;
   try {
     const targetUrl = new URL(`/api/v1/experiences/${experienceId}/public`, process.env.API_URL);
-    const res = await fetch(targetUrl);
+    const res: any = await fetch(targetUrl);
     if (res.ok) {
       const payload = (await res.json()) as any;
       if (payload?.data) {

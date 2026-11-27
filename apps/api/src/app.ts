@@ -75,7 +75,7 @@ export function createApiApp(deps: ApiAppDependencies = {}) {
     if (process.env.MULTIPLAYER_URL) {
       try {
         const mpUrl = new URL('/health', process.env.MULTIPLAYER_URL);
-        const mpRes = await fetch(mpUrl, { signal: AbortSignal.timeout(2000) });
+        const mpRes: any = await fetch(mpUrl, { signal: (AbortSignal as any).timeout ? (AbortSignal as any).timeout(2000) : undefined });
         if (mpRes.ok) {
           const mpData = (await mpRes.json()) as any;
           multiplayer = {
