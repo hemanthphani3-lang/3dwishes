@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef, Suspense } from 'react';
+import { createPortal } from 'react-dom';
 import { useParams, Link } from 'react-router-dom';
 import { Canvas } from '@react-three/fiber';
 import { Physics } from '@react-three/rapier';
@@ -73,6 +74,10 @@ export function VisitorExperiencePage() {
   const lastInteraction = useEngineStore((s) => s.lastInteraction);
   const clearLastInteraction = useEngineStore((s) => s.clearLastInteraction);
   const isPointerLocked = useEngineStore((s) => s.isPointerLocked);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  // Hook desktop keyboard (WASD/arrows/space) and mouse listeners
+  useDesktopInput(containerRef);
 
   const { session } = useAuthStore();
   const [isChatOpen, setIsChatOpen] = useState(false);
@@ -209,10 +214,6 @@ export function VisitorExperiencePage() {
 
   const { experience, currentVersion, creator } = data;
   const sceneData = currentVersion.sceneData;
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  // Hook desktop keyboard (WASD/arrows/space) and mouse listeners
-  useDesktopInput(containerRef);
 
   const handleContainerClick = () => {
     const canvas = containerRef.current?.querySelector('canvas');
@@ -395,48 +396,58 @@ export function VisitorExperiencePage() {
       )}
 
       {/* Controls Help Modal */}
-      {showHelp && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 space-y-4 border border-ivory-200">
-            <h3 className="font-serif font-bold text-base text-neutral-900">
-              Visitor Navigation Guide
-            </h3>
-            <div className="space-y-2 text-xs text-neutral-600">
-              <div className="flex justify-between py-1 border-b border-ivory-100">
-                <span className="font-semibold">Move Forward / Back</span>
-                <kbd className="px-2 py-0.5 bg-ivory-100 rounded font-mono">W / S</kbd>
-              </div>
-              <div className="flex justify-between py-1 border-b border-ivory-100">
-                <span className="font-semibold">Strafe Left / Right</span>
-                <kbd className="px-2 py-0.5 bg-ivory-100 rounded font-mono">A / D</kbd>
-              </div>
-              <div className="flex justify-between py-1 border-b border-ivory-100">
-                <span className="font-semibold">Look Around</span>
-                <kbd className="px-2 py-0.5 bg-ivory-100 rounded font-mono">Mouse</kbd>
-              </div>
-              <div className="flex justify-between py-1 border-b border-ivory-100">
-                <span className="font-semibold">Inspect Exhibit</span>
-                <kbd className="px-2 py-0.5 bg-ivory-100 rounded font-mono">E or Click</kbd>
-              </div>
-              <div className="flex justify-between py-1 border-b border-ivory-100">
-                <span className="font-semibold">Release Cursor</span>
-                <kbd className="px-2 py-0.5 bg-ivory-100 rounded font-mono">ESC</kbd>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowHelp(false)}
-              className="w-full py-2 bg-terracotta-600 hover:bg-terracotta-700 text-white rounded-xl text-xs font-semibold transition-colors"
-            >
-              Got it
-            </button>
-          </div>
-        </div>
-      )}
+      {showHelp &&
+        (typeof document !== 'undefined'
+          ? createPortal(
+              <div
+                className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60"
+                role="presentation"
+                onClick={(e) => {
+                  if (e.target === e.currentTarget) setShowHelp(false);
+                }}
+              >
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  className="relative z-10 bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 space-y-4 border border-ivory-200"
+                >
+                  <h3 className="font-serif font-bold text-base text-neutral-900">
+                    Visitor Navigation Guide
+                  </h3>
+                  <div className="space-y-2 text-xs text-neutral-600">
+                    <div className="flex justify-between py-1 border-b border-ivory-100">
+                      <span className="font-semibold">Move Forward / Back</span>
+                      <kbd className="px-2 py-0.5 bg-ivory-100 rounded font-mono">W / S</kbd>
+                    </div>
+                    <div className="flex justify-between py-1 border-b border-ivory-100">
+                      <span className="font-semibold">Strafe Left / Right</span>
+                      <kbd className="px-2 py-0.5 bg-ivory-100 rounded font-mono">A / D</kbd>
+                    </div>
+                    <div className="flex justify-between py-1 border-b border-ivory-100">
+                      <span className="font-semibold">Look Around</span>
+                      <kbd className="px-2 py-0.5 bg-ivory-100 rounded font-mono">Mouse</kbd>
+                    </div>
+                    <div className="flex justify-between py-1 border-b border-ivory-100">
+                      <span className="font-semibold">Inspect Exhibit</span>
+                      <kbd className="px-2 py-0.5 bg-ivory-100 rounded font-mono">E or Click</kbd>
+                    </div>
+                    <div className="flex justify-between py-1 border-b border-ivory-100">
+                      <span className="font-semibold">Release Cursor</span>
+                      <kbd className="px-2 py-0.5 bg-ivory-100 rounded font-mono">ESC</kbd>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowHelp(false)}
+                    className="w-full py-2 bg-terracotta-600 hover:bg-terracotta-700 text-white rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    Got it
+                  </button>
+                </div>
+              </div>,
+              document.body
+            )
+          : null)}
 
       {/* Exhibit Inspection Modal */}
       <ExhibitInspectionModal

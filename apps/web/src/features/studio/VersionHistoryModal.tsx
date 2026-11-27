@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   History,
@@ -111,21 +112,27 @@ export function VersionHistoryModal({
     }
   };
 
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in"
-      role="dialog"
-      aria-modal="true"
+      className="fixed inset-0 z-[9999] overflow-y-auto bg-black/60 backdrop-blur-xs p-3 sm:p-4 flex items-center justify-center"
+      role="presentation"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border border-ivory-200 flex flex-col max-h-[85vh]">
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="relative z-10 bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border border-ivory-200 flex flex-col my-auto max-h-[90vh]"
+      >
         {/* Header */}
-        <div className="px-6 py-4 bg-ivory-50 border-b border-ivory-200 flex items-center justify-between">
+        <div className="shrink-0 px-6 py-4 bg-ivory-50 border-b border-ivory-200 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-terracotta-100 text-terracotta-700 flex items-center justify-center">
-              <History className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-xl bg-terracotta-100 text-terracotta-700 flex items-center justify-center shrink-0">
+              <History className="w-5 h-5 text-[#C25735]" />
             </div>
             <div>
-              <h2 className="text-base font-serif font-bold text-neutral-900">
+              <h2 className="text-base font-serif font-bold text-neutral-900 leading-snug">
                 Version History
               </h2>
               <p className="text-xs text-neutral-500">
@@ -136,14 +143,14 @@ export function VersionHistoryModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-700 hover:bg-ivory-100 transition-colors"
+            className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-700 hover:bg-ivory-100 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Content list */}
-        <div className="p-6 overflow-y-auto space-y-4">
+        <div className="flex-1 min-h-0 p-6 overflow-y-auto space-y-4">
           {error && (
             <div className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-xl text-xs flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-500" />
@@ -217,11 +224,11 @@ export function VersionHistoryModal({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3 bg-ivory-50 border-t border-ivory-200 flex justify-end">
+        <div className="shrink-0 px-6 py-3 bg-ivory-50 border-t border-ivory-200 flex justify-end">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 rounded-lg text-xs font-semibold text-neutral-700 hover:bg-ivory-100 transition-colors"
+            className="px-4 py-1.5 rounded-lg text-xs font-semibold text-neutral-700 hover:bg-ivory-100 transition-colors cursor-pointer"
           >
             Close
           </button>
@@ -229,4 +236,8 @@ export function VersionHistoryModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(modalContent, document.body)
+    : modalContent;
 }

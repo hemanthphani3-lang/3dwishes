@@ -60,7 +60,8 @@ export function StudioToolbar({ onManualSave }: StudioToolbarProps) {
   const canRedo = useStudioStore((s) => s.canRedo());
 
   return (
-    <header className="h-14 bg-white/95 backdrop-blur-md border-b border-ivory-200 px-4 flex items-center justify-between select-none z-30 shadow-xs">
+    <>
+      <header className="h-14 bg-white/95 backdrop-blur-md border-b border-ivory-200 px-4 flex items-center justify-between select-none z-30 shadow-xs">
       {/* Left: Navigation & Title */}
       <div className="flex items-center gap-3 min-w-0">
         <button
@@ -269,11 +270,11 @@ export function StudioToolbar({ onManualSave }: StudioToolbarProps) {
         <button
           type="button"
           onClick={() => setIsPublishModalOpen(true)}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-terracotta-600 hover:bg-terracotta-700 text-white shadow-xs transition-colors"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-[#C25735] hover:bg-[#A24326] text-white shadow-sm transition-all cursor-pointer ring-1 ring-[#A24326]/30 active:scale-95"
           title="Publish Experience Snapshot"
         >
-          <UploadCloud className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Publish</span>
+          <UploadCloud className="w-3.5 h-3.5 text-white shrink-0" />
+          <span>Publish</span>
         </button>
 
         {/* Sidebar tabs switcher */}
@@ -352,23 +353,24 @@ export function StudioToolbar({ onManualSave }: StudioToolbarProps) {
           </button>
         </div>
       </div>
-
-      {/* Publish & History Modals */}
-      {experienceId && (
-        <>
-          <PublishModal
-            isOpen={isPublishModalOpen}
-            onClose={() => setIsPublishModalOpen(false)}
-            experienceId={experienceId}
-            experienceTitle={experienceTitle}
-          />
-          <VersionHistoryModal
-            isOpen={isHistoryModalOpen}
-            onClose={() => setIsHistoryModalOpen(false)}
-            experienceId={experienceId}
-          />
-        </>
-      )}
     </header>
-  );
+
+    {/* Publish & History Modals */}
+    {experienceId && (
+      <>
+        <PublishModal
+          isOpen={isPublishModalOpen}
+          onClose={() => setIsPublishModalOpen(false)}
+          experienceId={experienceId}
+          experienceTitle={experienceTitle}
+        />
+        <VersionHistoryModal
+          isOpen={isHistoryModalOpen}
+          onClose={() => setIsHistoryModalOpen(false)}
+          experienceId={experienceId}
+        />
+      </>
+    )}
+  </>
+);
 }

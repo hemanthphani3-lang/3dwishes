@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   Image as ImageIcon,
@@ -75,15 +76,15 @@ export function ExhibitInspectionModal({ object, onClose }: ExhibitInspectionMod
     }
   };
 
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-fade-in"
+      className="fixed inset-0 z-[9999] overflow-y-auto flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-fade-in"
       role="dialog"
       aria-modal="true"
     >
-      <div className="bg-ivory-50 text-neutral-900 rounded-2xl shadow-2xl max-w-xl w-full overflow-hidden border border-ivory-300 flex flex-col max-h-[90vh]">
+      <div className="bg-ivory-50 text-neutral-900 rounded-2xl shadow-2xl max-w-xl w-full overflow-hidden border border-ivory-300 flex flex-col my-auto max-h-[90vh]">
         {/* Header */}
-        <div className="px-6 py-4 bg-white/80 border-b border-ivory-200 flex items-center justify-between">
+        <div className="shrink-0 px-6 py-4 bg-white/80 border-b border-ivory-200 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-terracotta-100 text-terracotta-700 flex items-center justify-center">
               {object.type === 'photo-frame' && (isVideo ? <Film className="w-4 h-4" /> : <ImageIcon className="w-4 h-4" />)}
@@ -302,14 +303,14 @@ export function ExhibitInspectionModal({ object, onClose }: ExhibitInspectionMod
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3 bg-white/80 border-t border-ivory-200 flex items-center justify-between">
+        <div className="shrink-0 px-6 py-3 bg-white/80 border-t border-ivory-200 flex items-center justify-between">
           <span className="text-[11px] text-neutral-500">
             Press <kbd className="px-1.5 py-0.5 bg-ivory-200 rounded text-[10px] font-mono text-neutral-700">ESC</kbd> or click Close to return to walkthrough
           </span>
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-terracotta-600 hover:bg-terracotta-700 text-white transition-colors"
+            className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-terracotta-600 hover:bg-terracotta-700 text-white transition-colors cursor-pointer"
           >
             Close Exhibit
           </button>
@@ -317,4 +318,8 @@ export function ExhibitInspectionModal({ object, onClose }: ExhibitInspectionMod
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(modalContent, document.body)
+    : modalContent;
 }

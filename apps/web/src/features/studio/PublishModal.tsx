@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   UploadCloud,
@@ -93,6 +94,18 @@ export function PublishModal({
     setError(null);
 
     try {
+      // Ensure the latest in-memory scene edits are saved to draft first
+      if (scene) {
+        await fetch(`/api/v1/experiences/${experienceId}/draft`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${accessToken}`,
+          },
+          body: JSON.stringify({ sceneData: scene }),
+        });
+      }
+
       const res = await fetch(`/api/v1/experiences/${experienceId}/publish`, {
         method: 'POST',
         headers: {
@@ -181,21 +194,27 @@ export function PublishModal({
     }
   };
 
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in"
-      role="dialog"
-      aria-modal="true"
+      className="fixed inset-0 z-[9999] overflow-y-auto bg-black/60 backdrop-blur-xs p-3 sm:p-4 flex items-center justify-center"
+      role="presentation"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-ivory-200 flex flex-col max-h-[90vh]">
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="relative z-10 bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-ivory-200 flex flex-col my-auto max-h-[92vh]"
+      >
         {/* Header */}
-        <div className="px-6 py-4 bg-ivory-50 border-b border-ivory-200 flex items-center justify-between">
+        <div className="shrink-0 px-6 py-4 bg-ivory-50 border-b border-ivory-200 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-terracotta-100 text-terracotta-700 flex items-center justify-center">
-              <UploadCloud className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-xl bg-terracotta-100 text-terracotta-700 flex items-center justify-center shrink-0">
+              <UploadCloud className="w-5 h-5 text-[#C25735]" />
             </div>
             <div>
-              <h2 className="text-base font-serif font-bold text-neutral-900">
+              <h2 className="text-base font-serif font-bold text-neutral-900 leading-snug">
                 Publish Experience
               </h2>
               <p className="text-xs text-neutral-500">
@@ -206,14 +225,14 @@ export function PublishModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-700 hover:bg-ivory-100 transition-colors"
+            className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-700 hover:bg-ivory-100 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Content body */}
-        <div className="p-6 overflow-y-auto space-y-5">
+        <div className="flex-1 min-h-0 p-6 overflow-y-auto space-y-5">
           {error && (
             <div className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-xl text-xs flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-500" />
@@ -267,7 +286,7 @@ export function PublishModal({
                 type="button"
                 onClick={handlePublish}
                 disabled={isPublishing}
-                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-terracotta-600 hover:bg-terracotta-700 text-white rounded-xl font-medium text-sm shadow-md shadow-terracotta-600/20 transition-all disabled:opacity-50"
+                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-[#C25735] hover:bg-[#A24326] text-white rounded-xl font-semibold text-sm shadow-md shadow-[#C25735]/25 transition-all cursor-pointer disabled:opacity-50"
               >
                 {isPublishing ? (
                   <>
@@ -351,21 +370,21 @@ export function PublishModal({
 
           {/* Invitation Management Section */}
           <div className="border-t border-ivory-200 pt-4 space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h4 className="text-xs font-bold text-neutral-800 flex items-center gap-1.5">
-                  <KeyRound className="w-3.5 h-3.5 text-terracotta-600" />
+                  <KeyRound className="w-3.5 h-3.5 text-[#C25735]" />
                   Shareable Invitation Codes
                 </h4>
                 <p className="text-[11px] text-neutral-500">
                   Generate secure single or multi-use access codes
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <select
                   value={expiresInHours}
                   onChange={(e) => setExpiresInHours(Number(e.target.value))}
-                  className="text-xs px-2 py-1 bg-ivory-50 border border-ivory-200 rounded-md text-neutral-700"
+                  className="text-xs px-2.5 py-1.5 bg-ivory-50 border border-ivory-200 rounded-lg text-neutral-700 focus:outline-hidden"
                 >
                   <option value={24}>Expires in 24h</option>
                   <option value={168}>Expires in 7 days</option>
@@ -376,7 +395,7 @@ export function PublishModal({
                   type="button"
                   onClick={handleCreateInvitation}
                   disabled={isCreatingInvite}
-                  className="px-2.5 py-1 bg-ivory-100 hover:bg-ivory-200 text-terracotta-700 border border-ivory-200 rounded-md text-xs font-medium transition-colors"
+                  className="px-3 py-1.5 bg-ivory-100 hover:bg-ivory-200 text-[#C25735] font-semibold border border-ivory-300 rounded-lg text-xs transition-colors shrink-0 cursor-pointer"
                 >
                   + Generate Code
                 </button>
@@ -451,11 +470,11 @@ export function PublishModal({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3 bg-ivory-50 border-t border-ivory-200 flex justify-end">
+        <div className="shrink-0 px-6 py-3 bg-ivory-50 border-t border-ivory-200 flex justify-end">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 rounded-lg text-xs font-semibold text-neutral-700 hover:bg-ivory-100 transition-colors"
+            className="px-4 py-1.5 rounded-lg text-xs font-semibold text-neutral-700 hover:bg-ivory-100 transition-colors cursor-pointer"
           >
             Close
           </button>
@@ -463,4 +482,8 @@ export function PublishModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(modalContent, document.body)
+    : modalContent;
 }

@@ -48,6 +48,20 @@ export const colors = {
     error: '#D32F2F',
     info: '#0288D1',
   },
+
+  // Terracotta & Warm Gallery Clay
+  terracotta: {
+    50: '#FDF6F3',
+    100: '#FBECE6',
+    200: '#F7D9CE',
+    300: '#EEBAA7',
+    400: '#E29479',
+    500: '#D57352',
+    600: '#C25735',
+    700: '#A24326',
+    800: '#833822',
+    900: '#6C3120',
+  },
 } as const;
 
 export const typography = {

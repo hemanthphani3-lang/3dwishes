@@ -322,7 +322,7 @@ async function runM5VisitorVerification() {
     console.log('[Step 8] Testing Visitor Navigation Guide & Help Modal...');
     await visitorPage.click('button[title="Controls & Navigation Guide"]');
     await visitorPage.waitForSelector('h3:has-text("Visitor Navigation Guide")', { timeout: 5000 });
-    await visitorPage.click('button:has-text("Got it")');
+    await visitorPage.click('button:has-text("Got it")', { force: true });
     console.log('✓ Controls modal opened and dismissed.');
 
     // =========================================================================

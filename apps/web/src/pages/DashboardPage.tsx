@@ -159,12 +159,24 @@ export function DashboardPage() {
 
                 <CardFooter className="text-xs text-charcoal-500 flex items-center justify-between">
                   <span>Updated {new Date(exp.updatedAt).toLocaleDateString()}</span>
-                  <Link
-                    to={`/studio/${exp.id}`}
-                    className={getButtonClassName({ size: 'sm', variant: 'primary' })}
-                  >
-                    Open Studio
-                  </Link>
+                  <div className="flex items-center gap-2">
+                    {exp.status === 'published' && (
+                      <Link
+                        to={`/e/${exp.id}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className={getButtonClassName({ size: 'sm', variant: 'secondary' })}
+                      >
+                        Visit
+                      </Link>
+                    )}
+                    <Link
+                      to={`/studio/${exp.id}`}
+                      className={getButtonClassName({ size: 'sm', variant: 'primary' })}
+                    >
+                      Open Studio
+                    </Link>
+                  </div>
                 </CardFooter>
               </Card>
             ))}
