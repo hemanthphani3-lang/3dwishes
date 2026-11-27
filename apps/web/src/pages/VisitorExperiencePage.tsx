@@ -81,10 +81,18 @@ export function VisitorExperiencePage() {
 
   const { session } = useAuthStore();
   const [isChatOpen, setIsChatOpen] = useState(false);
-  const guestName =
-    session?.user?.user_metadata?.display_name ||
-    (typeof window !== 'undefined' ? sessionStorage.getItem('visitor_name') : null) ||
-    `Visitor ${Math.floor(1000 + Math.random() * 9000)}`;
+  const [guestName] = useState(() => {
+    const metaName = session?.user?.user_metadata?.display_name;
+    if (metaName) return metaName;
+    if (typeof window !== 'undefined') {
+      const stored = sessionStorage.getItem('visitor_name');
+      if (stored) return stored;
+      const gen = `Visitor ${Math.floor(1000 + Math.random() * 9000)}`;
+      sessionStorage.setItem('visitor_name', gen);
+      return gen;
+    }
+    return `Visitor ${Math.floor(1000 + Math.random() * 9000)}`;
+  });
 
   // Authoritative multiplayer synchronization client
   const {
@@ -264,6 +272,7 @@ export function VisitorExperiencePage() {
               <SceneObjectRenderer
                 key={obj.id}
                 object={obj}
+                experienceId={experience.id}
                 onInspect={(clickedObj) => {
                   setInspectedObject(clickedObj);
                   sendInteraction(clickedObj.id, 'inspect');

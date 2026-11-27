@@ -56,8 +56,25 @@ function playAntiqueChime(audioCtx: AudioContext): () => void {
 }
 
 export function AudioPlayerObject({ object, selected, onClick }: AudioPlayerObjectProps) {
-  const content = object.content as unknown as AudioPlayerContent & { audioUrl?: string };
+  const content = object.content as unknown as AudioPlayerContent & { audioUrl?: string; audioAssetId?: string; assetId?: string };
   const [isPlaying, setIsPlaying] = useState(content.autoPlay || false);
+
+  const expMatch =
+    (typeof window !== 'undefined'
+      ? window.location.pathname.match(/\/(?:e|studio|preview)\/([a-f0-9\-]+)/i)?.[1]
+      : undefined) ||
+    content.audioUrl?.match(/experience-assets\/[^/]+\/([a-f0-9\-]+)\//i)?.[1] ||
+    content.audioUrl?.match(/\/experiences\/([a-f0-9\-]+)\//i)?.[1];
+
+  let effectiveAudioUrl = content.audioUrl;
+  const assetIdToUse = content.audioAssetId || content.assetId;
+  if (
+    (effectiveAudioUrl?.includes('supabase.co/storage') || !effectiveAudioUrl) &&
+    assetIdToUse &&
+    expMatch
+  ) {
+    effectiveAudioUrl = `/api/v1/experiences/${expMatch}/assets/${assetIdToUse}/raw`;
+  }
 
   const vinylRef = useRef<THREE.Group>(null);
   const toneArmRef = useRef<THREE.Group>(null);
@@ -70,9 +87,9 @@ export function AudioPlayerObject({ object, selected, onClick }: AudioPlayerObje
   // Handle Audio Playback
   useEffect(() => {
     if (isPlaying) {
-      if (content.audioUrl) {
+      if (effectiveAudioUrl) {
         if (!audioRef.current) {
-          audioRef.current = new Audio(content.audioUrl);
+          audioRef.current = new Audio(effectiveAudioUrl);
           audioRef.current.loop = Boolean(content.loop);
           audioRef.current.onended = () => setIsPlaying(false);
         }
@@ -109,7 +126,7 @@ export function AudioPlayerObject({ object, selected, onClick }: AudioPlayerObje
         stopChimeRef.current = null;
       }
     };
-  }, [isPlaying, content.audioUrl, content.loop]);
+  }, [isPlaying, effectiveAudioUrl, content.loop]);
 
   // Clean up on component unmount
   useEffect(() => {

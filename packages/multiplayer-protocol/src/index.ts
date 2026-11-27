@@ -72,6 +72,7 @@ export interface RoomInitDTO {
   publishedVersionId: string;
   maxVisitors: number;
   voiceEnabled: boolean;
+  yourSessionId?: string;
   players: Record<string, PlayerStateDTO>;
 }
 

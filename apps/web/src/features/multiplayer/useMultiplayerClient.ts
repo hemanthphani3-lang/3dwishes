@@ -39,6 +39,7 @@ export function useMultiplayerClient({
   const [latencyMs, setLatencyMs] = useState<number>(0);
 
   const wsRef = useRef<WebSocket | null>(null);
+  const localSessionIdRef = useRef<string | null>(null);
   const pingTimestampRef = useRef<number>(0);
   const lastMoveSentRef = useRef<number>(0);
   const lastSentPosRef = useRef<Coordinate3D>([0, 0, 0]);
@@ -46,11 +47,24 @@ export function useMultiplayerClient({
   const reconnectAttemptsRef = useRef<number>(0);
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
+  const authTokenRef = useRef(authToken);
+  const guestNameRef = useRef(guestName);
+  const avatarConfigRef = useRef(avatarConfig);
+
+  useEffect(() => {
+    authTokenRef.current = authToken;
+    guestNameRef.current = guestName;
+    avatarConfigRef.current = avatarConfig;
+  });
+
   // Connect / Reconnect routine
   const connect = useCallback(() => {
     if (!experienceId || !enabled) return;
 
-    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+    if (
+      wsRef.current &&
+      (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING)
+    ) {
       return;
     }
 
@@ -76,9 +90,9 @@ export function useMultiplayerClient({
             type: MultiplayerMessageType.JOIN_AUTH,
             payload: {
               experienceId,
-              authToken,
-              guestName,
-              avatarConfig,
+              authToken: authTokenRef.current,
+              guestName: guestNameRef.current,
+              avatarConfig: avatarConfigRef.current,
             },
           })
         );
@@ -90,12 +104,21 @@ export function useMultiplayerClient({
           switch (msg.type) {
             case MultiplayerMessageType.ROOM_INIT: {
               const initData = msg.payload as RoomInitDTO;
+              const mySessionId = initData.yourSessionId;
+              if (mySessionId) {
+                localSessionIdRef.current = mySessionId;
+                setLocalSessionId(mySessionId);
+              }
               const remoteMap = new Map<string, PlayerStateDTO>();
 
               for (const [sId, p] of Object.entries(initData.players)) {
-                // Find our own session ID by checking matching user ID or guest credentials
-                if (p.displayName === guestName || (authToken && p.userId)) {
-                  setLocalSessionId(sId);
+                // If server sent yourSessionId, match against it. Otherwise match displayName
+                const isLocal = mySessionId ? sId === mySessionId : p.displayName === guestNameRef.current;
+                if (isLocal) {
+                  if (!mySessionId) {
+                    localSessionIdRef.current = sId;
+                    setLocalSessionId(sId);
+                  }
                 } else {
                   remoteMap.set(sId, p);
                 }
@@ -106,6 +129,7 @@ export function useMultiplayerClient({
 
             case MultiplayerMessageType.PLAYER_JOINED: {
               const newPlayer = msg.payload as PlayerStateDTO;
+              if (newPlayer.sessionId === localSessionIdRef.current) break;
               setActivePlayers((prev) => {
                 const next = new Map(prev);
                 next.set(newPlayer.sessionId, newPlayer);
@@ -126,6 +150,7 @@ export function useMultiplayerClient({
 
             case MultiplayerMessageType.PLAYER_UPDATE: {
               const updated = msg.payload as PlayerStateDTO;
+              if (updated.sessionId === localSessionIdRef.current) break;
               setActivePlayers((prev) => {
                 const next = new Map(prev);
                 next.set(updated.sessionId, updated);
@@ -177,7 +202,7 @@ export function useMultiplayerClient({
     } catch {
       setConnectionStatus('error');
     }
-  }, [experienceId, authToken, guestName, avatarConfig, enabled]);
+  }, [experienceId, enabled]);
 
   // Establish connection on mount or experience change
   useEffect(() => {

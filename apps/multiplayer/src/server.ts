@@ -173,11 +173,11 @@ export const server = Bun.serve<WebSocketData>({
     close(ws: any) {
       const { sessionId, experienceId, room } = ws.data;
       if (room) {
-        room.handleLeave(sessionId, false);
+        room.handleLeave(sessionId, true);
         console.log(`[MultiplayerServer] Client disconnected: ${sessionId} from room ${experienceId}`);
 
         // Schedule check to prune room if remains empty
-        setTimeout(() => pruneEmptyRoom(experienceId), 30000);
+        setTimeout(() => pruneEmptyRoom(experienceId), 10000);
       }
     },
   },

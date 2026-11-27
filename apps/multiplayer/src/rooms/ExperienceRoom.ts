@@ -83,6 +83,14 @@ export class ExperienceRoom {
       this.disconnectTimers.delete(userId);
     }
 
+    // Clean up any stale sessions for the same user or disconnected clients
+    for (const [existingSessionId, p] of this.state.players.entries()) {
+      if ((p.userId === userId || !this.clients.has(existingSessionId)) && existingSessionId !== client.sessionId) {
+        this.state.players.delete(existingSessionId);
+        this.clients.delete(existingSessionId);
+      }
+    }
+
     // Check capacity
     if (this.state.players.size >= this.state.maxVisitors && !this.state.players.has(client.sessionId)) {
       client.send(
@@ -130,6 +138,7 @@ export class ExperienceRoom {
       publishedVersionId: this.state.publishedVersionId,
       maxVisitors: this.state.maxVisitors,
       voiceEnabled: this.state.voiceEnabled,
+      yourSessionId: client.sessionId,
       players: playersMap,
     };
 

@@ -9,6 +9,7 @@ import { localAssetPreviewCache } from './assetPreviewCache';
 
 export interface PhotoFrameObjectProps {
   object: SceneObject;
+  experienceId?: string;
   selected?: boolean;
   onClick?: () => void;
 }
@@ -139,7 +140,7 @@ function createPlacardTexture(caption: string, description: string): THREE.Canva
   return texture;
 }
 
-export function PhotoFrameObject({ object, selected, onClick }: PhotoFrameObjectProps) {
+export function PhotoFrameObject({ object, experienceId: propExpId, selected, onClick }: PhotoFrameObjectProps) {
   const content = object.content as unknown as PhotoFrameContent & {
     assetUrl?: string;
     imageUrl?: string;
@@ -159,11 +160,33 @@ export function PhotoFrameObject({ object, selected, onClick }: PhotoFrameObject
   const toneArmRef = useRef<THREE.Group>(null);
   const acousticPulseRef = useRef<THREE.Group>(null);
 
+  // Resolve experience ID from props, studio store, URL path, or asset URL
+  const studioStoreExperienceId = useStudioStore((s) => s.experienceId);
+  const effectiveExpId =
+    propExpId ||
+    studioStoreExperienceId ||
+    (typeof window !== 'undefined'
+      ? window.location.pathname.match(/\/(?:e|studio|preview)\/([a-f0-9\-]+)/i)?.[1]
+      : undefined) ||
+    content.assetUrl?.match(/experience-assets\/[^/]+\/([a-f0-9\-]+)\//i)?.[1] ||
+    content.assetUrl?.match(/\/experiences\/([a-f0-9\-]+)\//i)?.[1] ||
+    content.imageUrl?.match(/experience-assets\/[^/]+\/([a-f0-9\-]+)\//i)?.[1] ||
+    content.imageUrl?.match(/\/experiences\/([a-f0-9\-]+)\//i)?.[1];
+
+  let effectiveAudioUrl = content.audioUrl;
+  if (
+    (effectiveAudioUrl?.includes('supabase.co/storage') || !effectiveAudioUrl) &&
+    content.audioAssetId &&
+    effectiveExpId
+  ) {
+    effectiveAudioUrl = `/api/v1/experiences/${effectiveExpId}/assets/${content.audioAssetId}/raw`;
+  }
+
   // Audio playback for attached voice note
   useEffect(() => {
-    if (content.audioUrl && isAudioPlaying) {
-      if (!audioRef.current || audioRef.current.src !== content.audioUrl) {
-        audioRef.current = new Audio(content.audioUrl);
+    if (effectiveAudioUrl && isAudioPlaying) {
+      if (!audioRef.current || audioRef.current.src !== effectiveAudioUrl) {
+        audioRef.current = new Audio(effectiveAudioUrl);
         audioRef.current.onended = () => setIsAudioPlaying(false);
       }
       audioRef.current.play().catch(() => {});
@@ -178,7 +201,7 @@ export function PhotoFrameObject({ object, selected, onClick }: PhotoFrameObject
         audioRef.current.pause();
       }
     };
-  }, [isAudioPlaying, content.audioUrl]);
+  }, [isAudioPlaying, effectiveAudioUrl]);
 
   // Clean up audio element on unmount
   useEffect(() => {
@@ -247,7 +270,6 @@ export function PhotoFrameObject({ object, selected, onClick }: PhotoFrameObject
 
   // Resolve targetMediaUrl from local preview cache, direct content, or asset store lookup
   const storeAssets = useStudioStore((s) => s.assets);
-  const experienceId = useStudioStore((s) => s.experienceId);
   const matchingAsset = useMemo(() => {
     if (!content.assetId || content.assetId === 'placeholder-photo') return null;
     return storeAssets.find((a) => a.id === content.assetId);
@@ -263,19 +285,19 @@ export function PhotoFrameObject({ object, selected, onClick }: PhotoFrameObject
     content.assetUrl ||
     content.imageUrl ||
     matchingAsset?.publicUrl ||
-    (matchingAsset?.storagePath ? `/api/v1/experiences/${matchingAsset.experienceId}/assets/${matchingAsset.id}/raw` : undefined);
+    (matchingAsset?.storagePath && effectiveExpId
+      ? `/api/v1/experiences/${effectiveExpId}/assets/${matchingAsset.id}/raw`
+      : undefined);
 
   // If URL points to remote Supabase storage (where bucket is missing) or is missing,
   // rewrite to our local raw server endpoint if we have an assetId
   if (
     (targetMediaUrl?.includes('supabase.co/storage') || !targetMediaUrl) &&
     content.assetId &&
-    content.assetId !== 'placeholder-photo'
+    content.assetId !== 'placeholder-photo' &&
+    effectiveExpId
   ) {
-    const expId = experienceId || matchingAsset?.experienceId;
-    if (expId) {
-      targetMediaUrl = `/api/v1/experiences/${expId}/assets/${content.assetId}/raw`;
-    }
+    targetMediaUrl = `/api/v1/experiences/${effectiveExpId}/assets/${content.assetId}/raw`;
   }
 
   const isVideo =
@@ -343,8 +365,8 @@ export function PhotoFrameObject({ object, selected, onClick }: PhotoFrameObject
         }
 
         // Try raw server endpoint fallback
-        if (experienceId && content.assetId && content.assetId !== 'placeholder-photo') {
-          const rawEndpoint = `/api/v1/experiences/${experienceId}/assets/${content.assetId}/raw`;
+        if (effectiveExpId && content.assetId && content.assetId !== 'placeholder-photo') {
+          const rawEndpoint = `/api/v1/experiences/${effectiveExpId}/assets/${content.assetId}/raw`;
           if (!img.src.includes(rawEndpoint)) {
             img.src = rawEndpoint;
             return;
@@ -379,7 +401,7 @@ export function PhotoFrameObject({ object, selected, onClick }: PhotoFrameObject
         isCancelled = true;
       };
     }
-  }, [targetMediaUrl, isVideo, content.assetId, content.assetUrl, experienceId]);
+  }, [targetMediaUrl, isVideo, content.assetId, content.assetUrl, effectiveExpId]);
 
   const { position, rotation, scale } = object.transform;
   const hasDescription = Boolean(content.description && content.description.trim().length > 0);

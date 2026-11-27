@@ -35,7 +35,34 @@ export function ExhibitInspectionModal({ object, onClose }: ExhibitInspectionMod
   if (!object) return null;
 
   const content = object.content as Record<string, any>;
-  const mediaUrl = content.assetUrl || content.imageUrl;
+  const expMatch =
+    (typeof window !== 'undefined'
+      ? window.location.pathname.match(/\/(?:e|studio|preview)\/([a-f0-9\-]+)/i)?.[1]
+      : undefined) ||
+    content.assetUrl?.match(/experience-assets\/[^/]+\/([a-f0-9\-]+)\//i)?.[1] ||
+    content.assetUrl?.match(/\/experiences\/([a-f0-9\-]+)\//i)?.[1] ||
+    content.imageUrl?.match(/experience-assets\/[^/]+\/([a-f0-9\-]+)\//i)?.[1] ||
+    content.imageUrl?.match(/\/experiences\/([a-f0-9\-]+)\//i)?.[1];
+
+  let mediaUrl = content.assetUrl || content.imageUrl;
+  if (
+    (mediaUrl?.includes('supabase.co/storage') || !mediaUrl) &&
+    content.assetId &&
+    content.assetId !== 'placeholder-photo' &&
+    expMatch
+  ) {
+    mediaUrl = `/api/v1/experiences/${expMatch}/assets/${content.assetId}/raw`;
+  }
+
+  let audioUrl = content.audioUrl;
+  if (
+    (audioUrl?.includes('supabase.co/storage') || !audioUrl) &&
+    content.audioAssetId &&
+    expMatch
+  ) {
+    audioUrl = `/api/v1/experiences/${expMatch}/assets/${content.audioAssetId}/raw`;
+  }
+
   const isVideo =
     content.mediaType === 'video' ||
     (typeof mediaUrl === 'string' &&
@@ -45,8 +72,8 @@ export function ExhibitInspectionModal({ object, onClose }: ExhibitInspectionMod
         mediaUrl.endsWith('.mov')));
 
   const toggleAudio = () => {
-    if (!audioRef.current && content.audioUrl) {
-      audioRef.current = new Audio(content.audioUrl);
+    if (!audioRef.current && audioUrl) {
+      audioRef.current = new Audio(audioUrl);
       audioRef.current.onended = () => setIsPlayingAudio(false);
     }
 

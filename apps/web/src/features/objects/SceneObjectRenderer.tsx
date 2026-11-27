@@ -10,6 +10,7 @@ import { FallbackObject } from './FallbackObject';
 
 export interface SceneObjectRendererProps {
   object: SceneObject;
+  experienceId?: string;
   selected?: boolean;
   onSelect?: (object: SceneObject) => void;
   onInspect?: (object: SceneObject) => void;
@@ -51,6 +52,7 @@ class ObjectErrorBoundary extends React.Component<
 
 export function SceneObjectRenderer({
   object,
+  experienceId,
   selected,
   onSelect,
 }: SceneObjectRendererProps) {
@@ -61,7 +63,14 @@ export function SceneObjectRenderer({
   const renderComponent = () => {
     switch (object.type) {
       case 'photo-frame':
-        return <PhotoFrameObject object={object} selected={selected} onClick={handleClick} />;
+        return (
+          <PhotoFrameObject
+            object={object}
+            experienceId={experienceId}
+            selected={selected}
+            onClick={handleClick}
+          />
+        );
       case 'text-plaque':
         return <TextPlaqueObject object={object} selected={selected} onClick={handleClick} />;
       case 'memory-wall':

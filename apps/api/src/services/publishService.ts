@@ -24,6 +24,35 @@ export interface PublishError {
 }
 
 /**
+ * Normalizes all exhibit asset and audio URLs in scene data to local raw endpoints
+ */
+export function normalizeSceneAssetUrls(scene: any, expId: string) {
+  if (!scene || !Array.isArray(scene.objects)) return scene;
+  const cloned = JSON.parse(JSON.stringify(scene));
+  for (const obj of cloned.objects) {
+    if (!obj || !obj.content) continue;
+    // Normalize photo-frame / media exhibits
+    if (obj.content.assetId && obj.content.assetId !== 'placeholder-photo') {
+      const raw = `/api/v1/experiences/${expId}/assets/${obj.content.assetId}/raw`;
+      if (!obj.content.assetUrl || obj.content.assetUrl.includes('supabase.co/storage')) {
+        obj.content.assetUrl = raw;
+      }
+      if (!obj.content.imageUrl || obj.content.imageUrl.includes('supabase.co/storage')) {
+        obj.content.imageUrl = raw;
+      }
+    }
+    // Normalize audio attachments and audio players
+    if (obj.content.audioAssetId) {
+      const rawAudio = `/api/v1/experiences/${expId}/assets/${obj.content.audioAssetId}/raw`;
+      if (!obj.content.audioUrl || obj.content.audioUrl.includes('supabase.co/storage')) {
+        obj.content.audioUrl = rawAudio;
+      }
+    }
+  }
+  return cloned;
+}
+
+/**
  * Validates draft scene and creates an immutable published version snapshot
  */
 export async function publishExperience(
@@ -162,13 +191,15 @@ export async function publishExperience(
 
   const nextVersionNumber = (latestVersions?.[0]?.version_number ?? 0) + 1;
 
-  // 6. Insert new immutable experience version snapshot
+  // 6. Normalize asset URLs and insert new immutable experience version snapshot
+  const normalizedSceneData = normalizeSceneAssetUrls(sceneData, experienceId);
+
   const { data: newVersion, error: versionErr } = await supabase
     .from('experience_versions')
     .insert({
       experience_id: experienceId,
       version_number: nextVersionNumber,
-      scene_data: sceneData as unknown as Json,
+      scene_data: normalizedSceneData as unknown as Json,
       created_by: userId,
     })
     .select('id, version_number, created_at')
@@ -410,7 +441,7 @@ export async function getPublicExperience(
       currentVersion: {
         id: version.id,
         versionNumber: version.version_number,
-        sceneData: version.scene_data,
+        sceneData: normalizeSceneAssetUrls(version.scene_data, exp.id),
         createdAt: version.created_at,
       },
       creator: {
