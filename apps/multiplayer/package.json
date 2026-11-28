@@ -5,7 +5,7 @@
   "private": true,
   "main": "./src/index.ts",
   "scripts": {
-    "dev": "bun run src/server.ts",
+    "dev": "bun --watch src/server.ts",
     "start": "bun run src/server.ts",
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit",

@@ -68,6 +68,10 @@ export function PlayerController({
   const [isGroundedState, setIsGroundedState] = useState<boolean>(true);
   const isGroundedRef = useRef<boolean>(true);
 
+  const lastGroundedTimeRef = useRef<number>(0);
+  const jumpBufferTimeRef = useRef<number>(0);
+  const lastMovingYawRef = useRef<number>(spawnRotation[1] + Math.PI);
+
   const yawRef = useRef<number>(spawnRotation[1]);
   const pitchRef = useRef<number>(spawnRotation[0]);
   const telemetryTimerRef = useRef<number>(0);
@@ -98,6 +102,7 @@ export function PlayerController({
     body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     yawRef.current = spawnRotation[1];
     pitchRef.current = spawnRotation[0];
+    lastMovingYawRef.current = spawnRotation[1] + Math.PI;
     if (avatarMeshRef.current) {
       avatarMeshRef.current.rotation.y = spawnRotation[1] + Math.PI;
     }
@@ -136,28 +141,42 @@ export function PlayerController({
 
     // 4. Ground detection raycast excluding own player rigid body
     const groundRay = new rapier.Ray(
-      { x: pos.x, y: pos.y + 0.35, z: pos.z },
+      { x: pos.x, y: pos.y + 0.5, z: pos.z },
       { x: 0, y: -1, z: 0 }
     );
     const groundHit = world.castRay(
       groundRay,
-      0.48,
+      1.0,
       true,
       undefined,
       undefined,
       undefined,
-      body
+      body,
+      (collider: any) => {
+        try {
+          return collider.parent()?.handle !== body.handle;
+        } catch {
+          return true;
+        }
+      }
     );
     const groundDistance = getRayHitDistance(groundHit);
-    const isGrounded = groundDistance !== null && groundDistance <= 0.44;
+    const isRayGrounded = groundDistance !== null && groundDistance <= 0.75;
+    const currentVel = body.linvel();
+    const isFloorContact = Math.abs(currentVel.y) < 0.6 && pos.y <= 0.35;
+    const isGrounded = isRayGrounded || isFloorContact;
+
+    const now = performance.now();
+    if (isGrounded) {
+      lastGroundedTimeRef.current = now;
+    }
 
     if (isGrounded !== isGroundedRef.current) {
       isGroundedRef.current = isGrounded;
       setIsGroundedState(isGrounded);
     }
 
-    // 5. Horizontal velocity + jump
-    const currentVel = body.linvel();
+    // 5. Horizontal velocity + jump buffer & coyote time
     let vx = 0;
     let vz = 0;
 
@@ -174,10 +193,19 @@ export function PlayerController({
       vz = vel.vz;
     }
 
+    // Jump handling: 250ms input buffer + 250ms coyote time ensures jump never drops while walking
+    if (consumeJump()) {
+      jumpBufferTimeRef.current = now + 250;
+    }
+
+    const coyoteGrounded = (now - lastGroundedTimeRef.current) < 250;
+    const hasBufferedJump = now < jumpBufferTimeRef.current;
+
     let vy = currentVel.y;
-    const shouldJump = consumeJump();
-    if (shouldJump && isGrounded && !isDraggingGizmo) {
+    if (hasBufferedJump && coyoteGrounded && !isDraggingGizmo) {
       vy = JUMP_VELOCITY;
+      jumpBufferTimeRef.current = 0; // Consume jump buffer
+      lastGroundedTimeRef.current = 0; // In air, consume coyote window
     }
 
     body.setLinvel({ x: vx, y: vy, z: vz }, true);
@@ -195,13 +223,19 @@ export function PlayerController({
 
       // Free Fire / 3rd-person BR character orientation:
       // When moving, the character rotates smoothly toward the direction of travel: Math.atan2(vx, vz)
-      // When idle, character smoothly faces forward relative to camera: yawRef.current + Math.PI
-      const targetYaw = isMoving ? Math.atan2(vx, vz) : yawRef.current + Math.PI;
+      // When idle, character smoothly maintains facing direction without jarring 180-degree snaps!
+      let targetYaw: number;
+      if (isMoving) {
+        targetYaw = Math.atan2(vx, vz);
+        lastMovingYawRef.current = targetYaw;
+      } else {
+        targetYaw = lastMovingYawRef.current;
+      }
 
       let diff = targetYaw - avatarMeshRef.current.rotation.y;
       while (diff < -Math.PI) diff += Math.PI * 2;
       while (diff > Math.PI) diff -= Math.PI * 2;
-      avatarMeshRef.current.rotation.y += diff * Math.min(1, clampedDelta * (isMoving ? 15 : 7));
+      avatarMeshRef.current.rotation.y += diff * Math.min(1, clampedDelta * 14);
 
       // Animate procedural limbs smoothly when moving
       walkCycleRef.current += isMoving ? clampedDelta * (engineInput.sprint ? 14 : 9) : 0;
@@ -272,9 +306,9 @@ export function PlayerController({
       }
     }
 
-    // 7. Throttled telemetry update (~10Hz)
+    // 7. Throttled telemetry & 20Hz authoritative multiplayer stream
     telemetryTimerRef.current += delta;
-    if (telemetryTimerRef.current >= 0.1) {
+    if (telemetryTimerRef.current >= 0.05) {
       telemetryTimerRef.current = 0;
       const speed = Math.round(Math.hypot(vx, vz) * 10) / 10;
       updateTelemetry({
@@ -288,9 +322,9 @@ export function PlayerController({
         fps: currentFpsRef.current,
       });
 
-      // 8. Stream movement to authoritative multiplayer room server
+      // 8. Stream movement to authoritative multiplayer room server (20Hz)
       if (onMovementChange) {
-        const currentYaw = avatarMeshRef.current ? avatarMeshRef.current.rotation.y : yawRef.current + Math.PI;
+        const currentYaw = avatarMeshRef.current ? avatarMeshRef.current.rotation.y : lastMovingYawRef.current;
         onMovementChange(
           [pos.x, pos.y, pos.z],
           [pitchRef.current, currentYaw, 0],

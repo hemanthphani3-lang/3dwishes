@@ -83,11 +83,10 @@ export class ExperienceRoom {
       this.disconnectTimers.delete(userId);
     }
 
-    // Clean up any stale sessions for the same user or disconnected clients
-    for (const [existingSessionId, p] of this.state.players.entries()) {
-      if ((p.userId === userId || !this.clients.has(existingSessionId)) && existingSessionId !== client.sessionId) {
+    // Clean up any truly disconnected stale sessions
+    for (const [existingSessionId] of this.state.players.entries()) {
+      if (!this.clients.has(existingSessionId) && existingSessionId !== client.sessionId) {
         this.state.players.delete(existingSessionId);
-        this.clients.delete(existingSessionId);
       }
     }
 

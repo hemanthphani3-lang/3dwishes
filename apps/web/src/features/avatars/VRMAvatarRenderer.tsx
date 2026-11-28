@@ -286,10 +286,16 @@ export function VRMAvatarRenderer({
     const isSprinting = Boolean((isLocalPlayer && engineInput.sprint) || animationState === 'running');
     const grounded = isGrounded ?? true;
 
-    // Advance gait cycle when moving
+    // Advance gait cycle when moving, smoothly glide to rest when idle
     if (moving && grounded) {
-      const cadence = isSprinting ? 13.8 : 8.8;
+      const cadence = isSprinting ? 11.5 : 7.2;
       walkCycleRef.current += delta * cadence;
+    } else {
+      walkCycleRef.current = THREE.MathUtils.lerp(
+        walkCycleRef.current,
+        Math.round(walkCycleRef.current / (Math.PI * 2)) * Math.PI * 2,
+        Math.min(1, delta * 6)
+      );
     }
 
     const stride = Math.sin(walkCycleRef.current);
@@ -339,48 +345,52 @@ export function VRMAvatarRenderer({
       targetRightLowerArmY = 0.55;
     } else if (moving) {
       // Free Fire / Battle Royale Athletic Locomotion Rig
-      const legAmp = isSprinting ? 0.75 : 0.46;
-      const armAmp = isSprinting ? 0.72 : 0.42;
+      const legAmp = isSprinting ? 0.72 : 0.44;
+      const armAmp = isSprinting ? 0.68 : 0.40;
 
       // 1. Pelvis / Hips (Vertical gait bobbing & natural pelvic rotation)
-      const hipBob = Math.abs(stride) * (isSprinting ? 0.048 : 0.032);
+      const hipBob = Math.abs(stride) * (isSprinting ? 0.042 : 0.026);
       targetHipsY = baseHipsY - hipBob;
-      targetHipsRotY = stride * (isSprinting ? 0.12 : 0.07);
-      targetHipsRotZ = -strideCos * (isSprinting ? 0.04 : 0.022);
+      targetHipsRotY = stride * (isSprinting ? 0.10 : 0.06);
+      targetHipsRotZ = -strideCos * (isSprinting ? 0.035 : 0.02);
 
       // 2. Spine & Torso (Athletic forward lean & counter-rotation)
-      targetSpineRotX = isSprinting ? 0.22 : 0.08;
-      targetSpineRotY = -stride * (isSprinting ? 0.09 : 0.05);
+      targetSpineRotX = isSprinting ? 0.18 : 0.07;
+      targetSpineRotY = -stride * (isSprinting ? 0.08 : 0.045);
       targetSpineRotZ = strideCos * 0.02;
-      targetHeadRotX = -(targetSpineRotX * 0.65);
-      targetHeadRotY = -targetSpineRotY * 0.75;
+      targetHeadRotX = -(targetSpineRotX * 0.6);
+      targetHeadRotY = -targetSpineRotY * 0.7;
 
-      // 3. Legs & Knees
+      // 3. Legs & Knees (Realistic human gait: knee flexes during backward push-off/recovery)
       targetLeftUpperLegX = -stride * legAmp;
       targetRightUpperLegX = stride * legAmp;
 
-      if (targetLeftUpperLegX > 0) {
-        targetLeftLowerLegX = targetLeftUpperLegX * (isSprinting ? 1.6 : 1.1) + Math.max(0, -strideCos) * (isSprinting ? 0.5 : 0.25);
+      if (targetLeftUpperLegX < 0) {
+        // Left thigh swinging back: knee flexes to lift foot off floor
+        targetLeftLowerLegX = Math.abs(targetLeftUpperLegX) * (isSprinting ? 1.5 : 1.1) + Math.max(0, -strideCos) * (isSprinting ? 0.45 : 0.25);
       } else {
-        targetLeftLowerLegX = Math.max(0, -strideCos) * (isSprinting ? 0.6 : 0.3);
+        // Left thigh swinging forward: knee extends for heel plant
+        targetLeftLowerLegX = Math.max(0, -strideCos) * (isSprinting ? 0.22 : 0.1);
       }
-      targetLeftLowerLegX = Math.max(0, Math.min(1.4, targetLeftLowerLegX));
+      targetLeftLowerLegX = Math.max(0, Math.min(1.35, targetLeftLowerLegX));
 
-      if (targetRightUpperLegX > 0) {
-        targetRightLowerLegX = targetRightUpperLegX * (isSprinting ? 1.6 : 1.1) + Math.max(0, strideCos) * (isSprinting ? 0.5 : 0.25);
+      if (targetRightUpperLegX < 0) {
+        // Right thigh swinging back: knee flexes to lift foot off floor
+        targetRightLowerLegX = Math.abs(targetRightUpperLegX) * (isSprinting ? 1.5 : 1.1) + Math.max(0, strideCos) * (isSprinting ? 0.45 : 0.25);
       } else {
-        targetRightLowerLegX = Math.max(0, strideCos) * (isSprinting ? 0.6 : 0.3);
+        // Right thigh swinging forward: knee extends for heel plant
+        targetRightLowerLegX = Math.max(0, strideCos) * (isSprinting ? 0.22 : 0.1);
       }
-      targetRightLowerLegX = Math.max(0, Math.min(1.4, targetRightLowerLegX));
+      targetRightLowerLegX = Math.max(0, Math.min(1.35, targetRightLowerLegX));
 
-      targetLeftFootX = stride * (isSprinting ? 0.28 : 0.18);
-      targetRightFootX = -stride * (isSprinting ? 0.28 : 0.18);
+      targetLeftFootX = stride * (isSprinting ? 0.24 : 0.14);
+      targetRightFootX = -stride * (isSprinting ? 0.24 : 0.14);
 
       // 4. Arms & Forearms (Counter-pumping opposite to legs with forward flexed elbows)
-      targetLeftUpperArmX = -0.15 + stride * armAmp;
-      targetRightUpperArmX = -0.15 - stride * armAmp;
-      targetLeftUpperArmZ = isSprinting ? -1.08 : -1.2;
-      targetRightUpperArmZ = isSprinting ? 1.08 : 1.2;
+      targetLeftUpperArmX = -0.12 + stride * armAmp;
+      targetRightUpperArmX = -0.12 - stride * armAmp;
+      targetLeftUpperArmZ = isSprinting ? -1.05 : -1.18;
+      targetRightUpperArmZ = isSprinting ? 1.05 : 1.18;
       targetLeftUpperArmY = 0.15 + stride * 0.08;
       targetRightUpperArmY = -0.15 + stride * 0.08;
 
@@ -398,7 +408,7 @@ export function VRMAvatarRenderer({
     }
 
     // Smooth 60fps interpolation across all bones
-    const lerpFactor = Math.min(1, delta * (moving ? 15 : 8));
+    const lerpFactor = Math.min(1, delta * (moving ? 14 : 7));
 
     if (bones.hips) {
       bones.hips.position.y = THREE.MathUtils.lerp(bones.hips.position.y, targetHipsY, lerpFactor);

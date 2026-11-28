@@ -98,7 +98,8 @@ export function RemotePlayerAvatar({ player, isCurator }: RemotePlayerAvatarProp
         isCurator={isCurator}
         isSpeaking={player.isSpeaking}
         animationState={player.animationState as any}
-        isMoving={isMoving}
+        isMoving={isMoving || player.animationState === 'walking' || player.animationState === 'running'}
+        isLocalPlayer={false}
         leftLegRef={leftLegRef}
         rightLegRef={rightLegRef}
         leftArmRef={leftArmRef}

@@ -28,6 +28,7 @@ import { InteractionRaycaster } from '../features/engine/interaction/Interaction
 import { useEngineStore } from '../stores/useEngineStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { ExhibitInspectionModal } from '../features/visitor/ExhibitInspectionModal';
+import { VisitorJoinModal } from '../features/visitor/VisitorJoinModal';
 import { queueInteract } from '../features/engine/input/inputState';
 import { useMultiplayerClient } from '../features/multiplayer/useMultiplayerClient';
 import { RemotePlayerAvatar } from '../features/multiplayer/RemotePlayerAvatar';
@@ -91,6 +92,22 @@ export function VisitorExperiencePage() {
 
   const { session, profile, isInitialized: isAuthInitialized } = useAuthStore();
   const [isChatOpen, setIsChatOpen] = useState(false);
+  const [visitorDisplayName, setVisitorDisplayName] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      const stored = sessionStorage.getItem('visitor_name');
+      if (stored) return stored;
+    }
+    return '';
+  });
+
+  const [isJoinModalOpen, setIsJoinModalOpen] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      const completed = sessionStorage.getItem('visitor_profile_completed');
+      return completed !== 'true';
+    }
+    return true;
+  });
+
   const [guestFallbackName] = useState(() => {
     if (typeof window !== 'undefined') {
       const stored = sessionStorage.getItem('visitor_name');
@@ -114,6 +131,7 @@ export function VisitorExperiencePage() {
   });
 
   const effectiveDisplayName =
+    visitorDisplayName ||
     profile?.displayName ||
     session?.user?.user_metadata?.display_name ||
     guestFallbackName;
@@ -158,7 +176,7 @@ export function VisitorExperiencePage() {
     authToken: session?.access_token,
     guestName: effectiveDisplayName,
     avatarConfig: effectiveAvatarConfig,
-    enabled: Boolean(experienceId && data && isAuthInitialized),
+    enabled: Boolean(experienceId && data && isAuthInitialized && !isJoinModalOpen),
   });
 
   // Opt-in proximity voice chat with local VAD speaking detection
@@ -177,6 +195,16 @@ export function VisitorExperiencePage() {
     },
     mutedSessionIds,
   });
+
+  const handleVisitorJoin = (joinedData: {
+    displayName: string;
+    gender: 'male' | 'female';
+    avatarConfig: AvatarConfig;
+  }) => {
+    setVisitorDisplayName(joinedData.displayName);
+    setLocalAvatarConfig(joinedData.avatarConfig);
+    setIsJoinModalOpen(false);
+  };
 
   const handleSaveAvatar = (newConfig: AvatarConfig) => {
     setLocalAvatarConfig(newConfig);
@@ -302,7 +330,7 @@ export function VisitorExperiencePage() {
   const sceneData = currentVersion.sceneData;
 
   const handleContainerClick = () => {
-    if (isAvatarModalOpen || inspectedObject || showHelp) return;
+    if (isJoinModalOpen || isAvatarModalOpen || inspectedObject || showHelp) return;
     const isTouch = isTouchDevice || (typeof window !== 'undefined' && window.innerWidth <= 768);
     if (isTouch) return;
     const canvas = containerRef.current?.querySelector('canvas');
@@ -615,6 +643,14 @@ export function VisitorExperiencePage() {
         onToggle={() => setIsChatOpen(!isChatOpen)}
         mutedSessionIds={mutedSessionIds}
         onToggleMutePlayer={handleToggleMutePlayer}
+      />
+
+      {/* Visitor Onboarding Welcome Modal (Asks for Name & Gender, equips VRM Male/Female) */}
+      <VisitorJoinModal
+        isOpen={isJoinModalOpen}
+        experienceTitle={experience?.title}
+        initialName={effectiveDisplayName}
+        onJoin={handleVisitorJoin}
       />
 
       {/* In-Experience 3D Avatar Customizer Modal */}

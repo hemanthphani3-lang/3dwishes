@@ -26,6 +26,21 @@ export default defineConfig(({ mode }) => {
         },
       },
     },
+    preview: {
+      port: 4173,
+      host: true,
+      proxy: {
+        '/api': {
+          target: apiTarget,
+          changeOrigin: true,
+        },
+        '/room': {
+          target: 'ws://localhost:2567',
+          ws: true,
+          changeOrigin: true,
+        },
+      },
+    },
     build: {
       target: 'es2022',
     },

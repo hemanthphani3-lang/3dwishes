@@ -213,6 +213,10 @@ export function TouchControlsOverlay({
         <button
           type="button"
           data-testid="touch-jump-btn"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            queueJump();
+          }}
           onClick={() => queueJump()}
           aria-label="Jump"
           className="h-12 w-12 sm:h-14 sm:w-14 rounded-full bg-white/90 hover:bg-white text-neutral-900 border border-neutral-300 flex items-center justify-center shadow-xl active:scale-90 transition-transform"

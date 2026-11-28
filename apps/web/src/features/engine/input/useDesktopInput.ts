@@ -44,7 +44,7 @@ export function useDesktopInput(canvasContainerRef: React.RefObject<HTMLElement>
     const handleKeyDown = (event: KeyboardEvent) => {
       if (isInputFocused()) return;
 
-      if (event.code === 'Space' && !event.repeat) {
+      if (event.code === 'Space' || event.key === ' ') {
         event.preventDefault();
         queueJump();
       } else if (event.code === 'KeyE' && !event.repeat) {

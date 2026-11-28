@@ -44,6 +44,7 @@ export function useMultiplayerClient({
   const lastMoveSentRef = useRef<number>(0);
   const lastSentPosRef = useRef<Coordinate3D>([0, 0, 0]);
   const lastSentRotRef = useRef<Coordinate3D>([0, 0, 0]);
+  const lastSentAnimStateRef = useRef<string>('idle');
   const reconnectAttemptsRef = useRef<number>(0);
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -72,9 +73,22 @@ export function useMultiplayerClient({
 
     // Construct WebSocket URL dynamically matching current protocol and host
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl =
-      (import.meta as any).env?.VITE_MULTIPLAYER_WS_URL ||
-      `${wsProtocol}//${window.location.host}/room/${experienceId}`;
+    const envUrl =
+      (import.meta as any).env?.VITE_MULTIPLAYER_URL ||
+      (import.meta as any).env?.VITE_MULTIPLAYER_WS_URL;
+    let wsUrl: string;
+    if (envUrl) {
+      wsUrl = `${envUrl.replace(/\/$/, '')}/room/${experienceId}`;
+    } else {
+      const isLocalhost =
+        typeof window !== 'undefined' &&
+        (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+      if (isLocalhost && window.location.port !== '2567') {
+        wsUrl = `${wsProtocol}//${window.location.hostname}:2567/room/${experienceId}`;
+      } else {
+        wsUrl = `${wsProtocol}//${window.location.host}/room/${experienceId}`;
+      }
+    }
 
     try {
       const socket = new WebSocket(wsUrl);
@@ -260,16 +274,18 @@ export function useMultiplayerClient({
         return;
       }
 
-      // Check delta to avoid sending redundant stationary updates
+      // Check delta to avoid sending redundant stationary updates, but ALWAYS send state changes (e.g. walking -> idle)
       const dx = Math.abs(position[0] - lastSentPosRef.current[0]);
       const dy = Math.abs(position[1] - lastSentPosRef.current[1]);
       const dz = Math.abs(position[2] - lastSentPosRef.current[2]);
       const dry = Math.abs(rotation[1] - lastSentRotRef.current[1]);
+      const isStateChanged = animationState !== lastSentAnimStateRef.current;
 
-      if (dx < 0.005 && dy < 0.005 && dz < 0.005 && dry < 0.01 && animationState === 'idle') {
+      if (!isStateChanged && dx < 0.005 && dy < 0.005 && dz < 0.005 && dry < 0.01 && animationState === 'idle') {
         return;
       }
 
+      lastSentAnimStateRef.current = animationState;
       lastMoveSentRef.current = now;
       lastSentPosRef.current = position;
       lastSentRotRef.current = rotation;

@@ -46,12 +46,11 @@ export class PlayerInterpolator {
     const t = Math.min(1.0, delta * smoothingFactor);
     this.currentPos.lerp(this.targetPos, t);
 
-    // Smooth rotation interpolation (shortest-angle)
-    this.currentRot.y = THREE.MathUtils.lerp(
-      this.currentRot.y,
-      this.targetRot.y,
-      t
-    );
+    // Smooth rotation interpolation (shortest angular delta)
+    let diff = this.targetRot.y - this.currentRot.y;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    this.currentRot.y += diff * t;
 
     // Compute instantaneous planar velocity for walk animations
     const dx = this.currentPos.x - prevX;

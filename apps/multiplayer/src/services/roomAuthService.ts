@@ -9,7 +9,9 @@ export interface RoomAuthResult {
 }
 
 const DEFAULT_AVATAR: AvatarConfig = {
-  preset: 'curator',
+  preset: 'avatar-vrm-male',
+  gender: 'male',
+  vrmUrl: '/avatars/male_avatar.vrm',
   hairStyle: 'classic',
   hairColor: '#3D352E',
   clothingPreset: 'suit',
