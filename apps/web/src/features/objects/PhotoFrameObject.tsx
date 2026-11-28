@@ -144,10 +144,12 @@ export function PhotoFrameObject({ object, experienceId: propExpId, selected, on
   const content = object.content as unknown as PhotoFrameContent & {
     assetUrl?: string;
     imageUrl?: string;
+    dataUrl?: string;
     mediaType?: 'image' | 'video';
     audioUrl?: string;
     audioAssetId?: string;
     audioLabel?: string;
+    audioDataUrl?: string;
   };
 
   const ratio = Math.max(0.2, content.aspectRatio || 1);
@@ -166,14 +168,14 @@ export function PhotoFrameObject({ object, experienceId: propExpId, selected, on
     propExpId ||
     studioStoreExperienceId ||
     (typeof window !== 'undefined'
-      ? window.location.pathname.match(/\/(?:e|studio|preview)\/([a-f0-9\-]+)/i)?.[1]
+      ? window.location.pathname.match(/\/(?:e|visitor|studio|preview)\/([a-f0-9\-]+)/i)?.[1]
       : undefined) ||
     content.assetUrl?.match(/experience-assets\/[^/]+\/([a-f0-9\-]+)\//i)?.[1] ||
     content.assetUrl?.match(/\/experiences\/([a-f0-9\-]+)\//i)?.[1] ||
     content.imageUrl?.match(/experience-assets\/[^/]+\/([a-f0-9\-]+)\//i)?.[1] ||
     content.imageUrl?.match(/\/experiences\/([a-f0-9\-]+)\//i)?.[1];
 
-  let effectiveAudioUrl = content.audioUrl;
+  let effectiveAudioUrl = content.audioDataUrl || content.audioUrl;
   if (
     (effectiveAudioUrl?.includes('supabase.co/storage') || !effectiveAudioUrl) &&
     content.audioAssetId &&
@@ -281,9 +283,10 @@ export function PhotoFrameObject({ object, experienceId: propExpId, selected, on
     (matchingAsset?.id && localAssetPreviewCache.get(matchingAsset.id));
 
   let targetMediaUrl =
+    content.dataUrl ||
     cachedPreview ||
-    content.assetUrl ||
     content.imageUrl ||
+    content.assetUrl ||
     matchingAsset?.publicUrl ||
     (matchingAsset?.storagePath && effectiveExpId
       ? `/api/v1/experiences/${effectiveExpId}/assets/${matchingAsset.id}/raw`
@@ -354,7 +357,13 @@ export function PhotoFrameObject({ object, experienceId: propExpId, selected, on
       img.onerror = () => {
         if (isCancelled) return;
 
-        // Try local preview cache fallback first
+        // Try direct content.dataUrl fallback if targetMediaUrl was a network endpoint
+        if (content.dataUrl && img.src !== content.dataUrl) {
+          img.src = content.dataUrl;
+          return;
+        }
+
+        // Try local preview cache fallback next
         const localFallback =
           (content.assetId && localAssetPreviewCache.get(content.assetId)) ||
           (content.assetUrl && localAssetPreviewCache.get(content.assetUrl));

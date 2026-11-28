@@ -55,6 +55,7 @@ export const PhotoFrameContentSchema = z.object({
   assetId: z.string({ required_error: 'Asset ID is required' }).min(1, 'Asset ID is required'),
   assetUrl: z.string().optional(),
   imageUrl: z.string().optional(),
+  dataUrl: z.string().optional(),
   mediaType: z.enum(['image', 'video']).default('image'),
   caption: z.string().max(120, 'Caption cannot exceed 120 characters').default(''),
   description: z.string().max(500, 'Description cannot exceed 500 characters').default(''),
@@ -63,6 +64,7 @@ export const PhotoFrameContentSchema = z.object({
   audioUrl: z.string().optional(),
   audioAssetId: z.string().optional(),
   audioLabel: z.string().optional(),
+  audioDataUrl: z.string().optional(),
 });
 export type PhotoFrameContent = z.infer<typeof PhotoFrameContentSchema>;
 
@@ -83,6 +85,7 @@ export type MemoryWallContent = z.infer<typeof MemoryWallContentSchema>;
 export const AudioPlayerContentSchema = z.object({
   audioAssetId: z.string().min(1, 'Audio asset ID is required'),
   audioUrl: z.string().optional(),
+  audioDataUrl: z.string().optional(),
   label: z.string().max(100).default('Voice Recording'),
   autoPlay: z.boolean().default(false),
   loop: z.boolean().default(false),

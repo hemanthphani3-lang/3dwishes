@@ -6,6 +6,7 @@ import type { SceneObject, AudioPlayerContent } from '@experience-platform/scene
 
 export interface AudioPlayerObjectProps {
   object: SceneObject;
+  experienceId?: string;
   selected?: boolean;
   onClick?: () => void;
 }
@@ -57,23 +58,25 @@ function playAntiqueChime(audioCtx: AudioContext): () => void {
 
 const _audioWorldPos = new THREE.Vector3();
 
-export function AudioPlayerObject({ object, selected, onClick }: AudioPlayerObjectProps) {
+export function AudioPlayerObject({ object, experienceId: propExpId, selected, onClick }: AudioPlayerObjectProps) {
   const content = object.content as unknown as AudioPlayerContent & {
     audioUrl?: string;
     audioAssetId?: string;
     assetId?: string;
     volume?: number;
+    audioDataUrl?: string;
   };
   const [isPlaying, setIsPlaying] = useState(content.autoPlay || false);
 
   const expMatch =
+    propExpId ||
     (typeof window !== 'undefined'
-      ? window.location.pathname.match(/\/(?:e|studio|preview)\/([a-f0-9\-]+)/i)?.[1]
+      ? window.location.pathname.match(/\/(?:e|visitor|studio|preview)\/([a-f0-9\-]+)/i)?.[1]
       : undefined) ||
     content.audioUrl?.match(/experience-assets\/[^/]+\/([a-f0-9\-]+)\//i)?.[1] ||
     content.audioUrl?.match(/\/experiences\/([a-f0-9\-]+)\//i)?.[1];
 
-  let effectiveAudioUrl = content.audioUrl;
+  let effectiveAudioUrl = content.audioDataUrl || content.audioUrl;
   const assetIdToUse = content.audioAssetId || content.assetId;
   if (
     (effectiveAudioUrl?.includes('supabase.co/storage') || !effectiveAudioUrl) &&

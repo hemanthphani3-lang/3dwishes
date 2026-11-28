@@ -76,7 +76,14 @@ export function SceneObjectRenderer({
       case 'memory-wall':
         return <MemoryWallObject object={object} selected={selected} onClick={handleClick} />;
       case 'audio-player':
-        return <AudioPlayerObject object={object} selected={selected} onClick={handleClick} />;
+        return (
+          <AudioPlayerObject
+            object={object}
+            experienceId={experienceId}
+            selected={selected}
+            onClick={handleClick}
+          />
+        );
       case 'welcome-board':
         return <WelcomeBoardObject object={object} selected={selected} onClick={handleClick} />;
       case 'decorative-object':

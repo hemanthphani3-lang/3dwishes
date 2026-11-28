@@ -7,16 +7,28 @@ import {
   SupportedVideoMimeTypes,
   SupportedAssetMimeTypes,
 } from '@experience-platform/validation';
-import { createUserSupabaseClient } from '../lib/supabase';
+import {
+  createUserSupabaseClient,
+  resolveServerSupabaseEnv,
+  createServiceRoleSupabaseClient,
+  createPublicServerSupabaseClient,
+} from '../lib/supabase';
+import { BUNDLED_ASSETS } from '../bundledAssets';
 import type { AuthVariables } from '../middleware/auth';
 
 export const assetRoutes = new Hono<{ Variables: AuthVariables }>();
 
-// Stable uploads directory resolution on the server
+// Stable uploads and bundled directories resolution on the server
 const UPLOADS_DIR = path.resolve(
   process.cwd().endsWith('apps/api') || process.cwd().endsWith('apps\\api')
     ? path.join(process.cwd(), 'uploads')
     : path.join(process.cwd(), 'apps', 'api', 'uploads')
+);
+
+const BUNDLED_DIR = path.resolve(
+  process.cwd().endsWith('apps/api') || process.cwd().endsWith('apps\\api')
+    ? path.join(process.cwd(), 'bundled_assets')
+    : path.join(process.cwd(), 'apps', 'api', 'bundled_assets')
 );
 
 function getExtensionFromMime(mime: string): string {
@@ -136,75 +148,147 @@ assetRoutes.get('/:experienceId/assets', async (c) => {
 });
 
 /**
- * Stream raw asset file directly from server disk storage
- * Unauthenticated endpoint allowing 3D engines, images, and audio/video tags to load directly
+ * Stream raw asset file directly with robust multi-tiered fallback:
+ * 1. Pre-bundled in-memory assets (guarantees flagship exhibits always load on serverless)
+ * 2. Local disk storage (uploads/ and bundled_assets/)
+ * 3. Supabase database base64 data from experience_assets.metadata
+ * 4. Supabase Storage download if bucket configured
  */
 assetRoutes.get('/:experienceId/assets/:assetId/raw', async (c) => {
   const experienceId = c.req.param('experienceId');
   const assetId = c.req.param('assetId');
-  const expDir = path.join(UPLOADS_DIR, experienceId);
 
+  const origin = c.req.header('origin') || '*';
+  const baseHeaders = {
+    'Cache-Control': 'public, max-age=31536000, immutable',
+    'Access-Control-Allow-Origin': origin === '*' ? '*' : origin,
+    'Access-Control-Allow-Credentials': 'true',
+    'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+    'Vary': 'Origin',
+  };
+
+  // Tier 1: Check in-memory bundled assets
+  const bundledMatch =
+    BUNDLED_ASSETS[assetId] ||
+    Object.entries(BUNDLED_ASSETS).find(
+      ([k]) => k.startsWith(assetId) || assetId.startsWith(k)
+    )?.[1];
+
+  if (bundledMatch) {
+    const buf = Buffer.from(bundledMatch.base64, 'base64');
+    return new Response(buf, {
+      status: 200,
+      headers: {
+        ...baseHeaders,
+        'Content-Type': bundledMatch.mimeType,
+        'Content-Length': buf.length.toString(),
+      },
+    });
+  }
+
+  // Tier 2: Check disk storage (candidate directories across uploads and bundled_assets)
+  const mimeMap: Record<string, string> = {
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    png: 'image/png',
+    webp: 'image/webp',
+    gif: 'image/gif',
+    svg: 'image/svg+xml',
+    mp4: 'video/mp4',
+    webm: 'video/webm',
+    mov: 'video/quicktime',
+    mp3: 'audio/mpeg',
+    wav: 'audio/wav',
+    ogg: 'audio/ogg',
+    m4a: 'audio/mp4',
+  };
+
+  const candidateDirs = [
+    path.join(UPLOADS_DIR, experienceId),
+    UPLOADS_DIR,
+    path.join(BUNDLED_DIR, experienceId),
+    BUNDLED_DIR,
+  ];
+
+  for (const dir of candidateDirs) {
+    try {
+      const files = await fs.readdir(dir).catch(() => []);
+      const matchingFile = files.find(
+        (f) => f.startsWith(assetId) || f === assetId || f.includes(assetId)
+      );
+      if (matchingFile) {
+        const fullPath = path.join(dir, matchingFile);
+        const stat = await fs.stat(fullPath);
+        const ext = path.extname(matchingFile).replace('.', '').toLowerCase();
+        const contentType = mimeMap[ext] || 'application/octet-stream';
+        const fileBuffer = await fs.readFile(fullPath);
+        return new Response(fileBuffer, {
+          status: 200,
+          headers: {
+            ...baseHeaders,
+            'Content-Type': contentType,
+            'Content-Length': stat.size.toString(),
+          },
+        });
+      }
+    } catch {}
+  }
+
+  // Tier 3: Check Supabase database: experience_assets table for stored base64Data
   try {
-    const files = await fs.readdir(expDir).catch(() => []);
-    let matchingFile = files.find((f) => f.startsWith(assetId) || f === assetId || f.includes(assetId));
-    let fullPath = matchingFile ? path.join(expDir, matchingFile) : '';
+    const env = resolveServerSupabaseEnv();
+    if (env) {
+      const supabase = env.serviceRoleKey
+        ? createServiceRoleSupabaseClient(env)
+        : createPublicServerSupabaseClient(env);
 
-    // If not found in experience folder, search all upload folders as fallback
-    if (!matchingFile) {
-      const allDirs = await fs.readdir(UPLOADS_DIR).catch(() => []);
-      for (const d of allDirs) {
-        const subFiles = await fs.readdir(path.join(UPLOADS_DIR, d)).catch(() => []);
-        const found = subFiles.find((f) => f.startsWith(assetId) || f === assetId || f.includes(assetId));
-        if (found) {
-          matchingFile = found;
-          fullPath = path.join(UPLOADS_DIR, d, found);
-          break;
+      const { data: asset } = await supabase
+        .from('experience_assets')
+        .select('*')
+        .eq('id', assetId)
+        .maybeSingle();
+
+      if (asset) {
+        const meta = asset.metadata as Record<string, any> | null;
+        const b64Data = meta?.base64Data || meta?.dataUrl;
+        if (b64Data && typeof b64Data === 'string') {
+          const commaIdx = b64Data.indexOf(',');
+          const cleanB64 = commaIdx >= 0 ? b64Data.slice(commaIdx + 1) : b64Data;
+          const buf = Buffer.from(cleanB64, 'base64');
+          return new Response(buf, {
+            status: 200,
+            headers: {
+              ...baseHeaders,
+              'Content-Type': asset.mime_type || 'image/png',
+              'Content-Length': buf.length.toString(),
+            },
+          });
+        }
+
+        // Tier 4: Attempt Supabase Storage download if storage_path is set and bucket exists
+        if (asset.storage_path && !asset.storage_path.startsWith('local:')) {
+          const { data: blob, error: dlErr } = await supabase.storage
+            .from('experience-assets')
+            .download(asset.storage_path);
+          if (!dlErr && blob) {
+            const arrBuf = await blob.arrayBuffer();
+            return new Response(arrBuf, {
+              status: 200,
+              headers: {
+                ...baseHeaders,
+                'Content-Type': asset.mime_type || blob.type || 'application/octet-stream',
+                'Content-Length': arrBuf.byteLength.toString(),
+              },
+            });
+          }
         }
       }
     }
-
-    if (!matchingFile || !fullPath) {
-      return c.text('Asset not found', 404);
-    }
-
-    const stat = await fs.stat(fullPath);
-    const ext = path.extname(matchingFile).replace('.', '').toLowerCase();
-
-    const mimeMap: Record<string, string> = {
-      jpg: 'image/jpeg',
-      jpeg: 'image/jpeg',
-      png: 'image/png',
-      webp: 'image/webp',
-      gif: 'image/gif',
-      svg: 'image/svg+xml',
-      mp4: 'video/mp4',
-      webm: 'video/webm',
-      mov: 'video/quicktime',
-      mp3: 'audio/mpeg',
-      wav: 'audio/wav',
-      ogg: 'audio/ogg',
-      m4a: 'audio/mp4',
-    };
-    const contentType = mimeMap[ext] || 'application/octet-stream';
-
-    const fileBuffer = await fs.readFile(fullPath);
-    const origin = c.req.header('origin') || '*';
-
-    return new Response(fileBuffer, {
-      status: 200,
-      headers: {
-        'Content-Type': contentType,
-        'Content-Length': stat.size.toString(),
-        'Cache-Control': 'public, max-age=31536000, immutable',
-        'Access-Control-Allow-Origin': origin === '*' ? '*' : origin,
-        'Access-Control-Allow-Credentials': 'true',
-        'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
-        'Vary': 'Origin',
-      },
-    });
-  } catch (err: any) {
-    return c.text('Failed to stream asset', 500);
+  } catch (dbErr) {
+    console.warn('[Assets] Database/storage lookup error:', dbErr);
   }
+
+  return c.text('Asset not found', 404);
 });
 
 /**
@@ -285,13 +369,19 @@ assetRoutes.post('/:experienceId/assets/upload', async (c) => {
   const bucketName = 'experience-assets';
 
   const buffer = await uploadedFile.arrayBuffer();
+  const nodeBuffer = Buffer.from(buffer);
+  const base64Data = `data:${mimeType};base64,${nodeBuffer.toString('base64')}`;
 
-  // 3a. Save file locally on disk first for 100% reliable persistence
+  // 3a. Save file locally on disk first if filesystem is writable
   const expDir = path.join(UPLOADS_DIR, experienceId);
-  await fs.mkdir(expDir, { recursive: true });
   const localFileName = `${assetUuid}.${ext}`;
-  const localFilePath = path.join(expDir, localFileName);
-  await fs.writeFile(localFilePath, Buffer.from(buffer));
+  try {
+    await fs.mkdir(expDir, { recursive: true });
+    const localFilePath = path.join(expDir, localFileName);
+    await fs.writeFile(localFilePath, nodeBuffer);
+  } catch (fsErr) {
+    console.warn('[Assets] Local disk write skipped (ephemeral/read-only environment):', fsErr);
+  }
 
   // 3b. Attempt remote Supabase Storage upload, falling back to local raw URL
   let finalStoragePath = storagePath;
@@ -314,7 +404,7 @@ assetRoutes.post('/:experienceId/assets/upload', async (c) => {
     finalStoragePath = `local:${experienceId}/${localFileName}`;
   }
 
-  // 4. Record asset directly in experience_assets table with ready status
+  // 4. Record asset directly in experience_assets table with ready status and base64Data in metadata
   const { data: assetRow, error: insertErr } = await supabase
     .from('experience_assets')
     .insert({
@@ -330,6 +420,7 @@ assetRoutes.post('/:experienceId/assets/upload', async (c) => {
         extension: ext,
         mediaType,
         isLocalFallback: Boolean(uploadErr),
+        base64Data,
       },
       processing_status: 'ready',
     })
@@ -349,6 +440,7 @@ assetRoutes.post('/:experienceId/assets/upload', async (c) => {
           assetType: mediaType,
           storagePath: finalStoragePath,
           publicUrl: finalPublicUrl,
+          dataUrl: base64Data,
           mimeType,
           fileSize,
           metadata: { originalFilename: filename, extension: ext, mediaType },
@@ -379,6 +471,7 @@ assetRoutes.post('/:experienceId/assets/upload', async (c) => {
         assetType: mediaType,
         storagePath: finalStoragePath,
         publicUrl: finalPublicUrl,
+        dataUrl: base64Data,
         mimeType,
         fileSize,
         metadata: assetRow.metadata,

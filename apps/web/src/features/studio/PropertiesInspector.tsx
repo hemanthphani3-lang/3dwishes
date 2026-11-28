@@ -325,6 +325,7 @@ export function PropertiesInspector() {
           assetId: result.assetId,
           assetUrl: result.publicUrl,
           imageUrl: result.publicUrl,
+          dataUrl,
           mediaType,
           caption: fallbackCaption,
         });
@@ -352,6 +353,7 @@ export function PropertiesInspector() {
       updateObjectContent(targetObjectId, {
         audioAssetId: file.name,
         audioUrl: dataUrl,
+        audioDataUrl: dataUrl,
         label,
         audioLabel: label,
       });
@@ -366,6 +368,7 @@ export function PropertiesInspector() {
         updateObjectContent(targetObjectId, {
           audioAssetId: result.assetId,
           audioUrl: result.publicUrl,
+          audioDataUrl: dataUrl,
           label,
           audioLabel: label,
         });
