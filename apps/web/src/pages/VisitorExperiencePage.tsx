@@ -33,6 +33,7 @@ import { useMultiplayerClient } from '../features/multiplayer/useMultiplayerClie
 import { RemotePlayerAvatar } from '../features/multiplayer/RemotePlayerAvatar';
 import { MultiplayerChatDrawer } from '../features/multiplayer/MultiplayerChatDrawer';
 import { AvatarCustomizerModal } from '../features/avatars/AvatarCustomizerModal';
+import { preloadVRM } from '../features/avatars/VRMAvatarRenderer';
 import { useProximityVoice } from '../features/voice/useProximityVoice';
 import { PerformanceMonitor } from '../features/viewport/PerformanceMonitor';
 import { TouchControlsOverlay } from '../features/viewport/TouchControlsOverlay';
@@ -121,6 +122,16 @@ export function VisitorExperiencePage() {
     localAvatarConfig ||
     profile?.avatarConfig ||
     session?.user?.user_metadata?.avatar_config;
+
+  // Proactively preload VRM avatar models so persona switching is instantaneous
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const timer = setTimeout(() => {
+      preloadVRM('/avatars/male_avatar.vrm').catch(() => {});
+      preloadVRM('/avatars/female_avatar.vrm').catch(() => {});
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, []);
 
   const [mutedSessionIds, setMutedSessionIds] = useState<Set<string>>(new Set());
   const handleToggleMutePlayer = (sessionId: string) => {

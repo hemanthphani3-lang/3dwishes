@@ -13,28 +13,76 @@ export interface VRMAvatarRendererProps {
   gender?: 'male' | 'female';
 }
 
-// Global in-memory cache for parsed GLTF scenes to avoid re-fetching 16MB+ VRM files
+// Global in-memory cache for parsed GLTF base scenes
 const vrmSceneCache = new Map<string, Promise<THREE.Group>>();
 
-function fetchAndParseVRM(url: string): Promise<THREE.Group> {
+/**
+ * Preload a VRM avatar model in the background so it switches instantly
+ */
+export function preloadVRM(url: string): Promise<THREE.Group> {
+  return fetchAndParseVRM(url);
+}
+
+/**
+ * Fetch and parse a VRM model with HTTP streaming and in-memory caching
+ */
+export async function fetchAndParseVRM(
+  url: string,
+  onProgress?: (progress: number) => void
+): Promise<THREE.Group> {
   const existing = vrmSceneCache.get(url);
   if (existing) return existing;
 
-  const promise = new Promise<THREE.Group>((resolve, reject) => {
-    const loader = new GLTFLoader();
-    loader.load(
-      url,
-      (gltf) => {
-        resolve(gltf.scene);
-      },
-      undefined,
-      (err) => {
-        console.error(`Failed to load VRM model from ${url}:`, err);
-        vrmSceneCache.delete(url);
-        reject(err);
+  const promise = (async () => {
+    try {
+      const response = await fetch(url);
+      if (!response.ok) {
+        throw new Error(`Failed to download VRM model: HTTP ${response.status}`);
       }
-    );
-  });
+
+      const contentLength = response.headers.get('content-length');
+      const totalBytes = contentLength ? parseInt(contentLength, 10) : 17000000;
+
+      let buffer: ArrayBuffer;
+      if (response.body && typeof ReadableStream !== 'undefined') {
+        const reader = response.body.getReader();
+        const chunks: Uint8Array[] = [];
+        let receivedBytes = 0;
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value) {
+            chunks.push(value);
+            receivedBytes += value.length;
+            if (onProgress && totalBytes > 0) {
+              onProgress(Math.min(99, Math.round((receivedBytes / totalBytes) * 100)));
+            }
+          }
+        }
+
+        const merged = new Uint8Array(receivedBytes);
+        let offset = 0;
+        for (const chunk of chunks) {
+          merged.set(chunk, offset);
+          offset += chunk.length;
+        }
+        buffer = merged.buffer;
+      } else {
+        buffer = await response.arrayBuffer();
+      }
+
+      if (onProgress) onProgress(100);
+
+      const loader = new GLTFLoader();
+      const gltf = await loader.parseAsync(buffer, url);
+      return gltf.scene;
+    } catch (err) {
+      vrmSceneCache.delete(url);
+      console.error(`Failed to load VRM model from ${url}:`, err);
+      throw err;
+    }
+  })();
 
   vrmSceneCache.set(url, promise);
   return promise;
@@ -71,9 +119,11 @@ export function VRMAvatarRenderer({
 }: VRMAvatarRendererProps) {
   const groupRef = useRef<THREE.Group>(null);
   const speakingHaloRef = useRef<THREE.Group>(null);
+  const loadingRingsRef = useRef<THREE.Group>(null);
   const [modelGroup, setModelGroup] = useState<THREE.Group | null>(null);
   const [bones, setBones] = useState<BoneRig | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [downloadProgress, setDownloadProgress] = useState<number>(0);
 
   // Compute model scale
   const isFemale = gender === 'female' || url.toLowerCase().includes('female');
@@ -90,11 +140,51 @@ export function VRMAvatarRenderer({
     []
   );
 
+  // Memoized loading silhouette material
+  const loadingMaterials = useMemo(
+    () => ({
+      silhouette: new THREE.MeshStandardMaterial({
+        color: '#E8BEAC',
+        roughness: 0.6,
+        transparent: true,
+        opacity: 0.85,
+      }),
+      torso: new THREE.MeshStandardMaterial({
+        color: isFemale ? '#7C3AED' : '#1E293B',
+        roughness: 0.7,
+        transparent: true,
+        opacity: 0.9,
+      }),
+      pants: new THREE.MeshStandardMaterial({
+        color: '#334155',
+        roughness: 0.8,
+        transparent: true,
+        opacity: 0.9,
+      }),
+      ring: new THREE.MeshBasicMaterial({
+        color: '#F59E0B',
+        transparent: true,
+        opacity: 0.8,
+        side: THREE.DoubleSide,
+      }),
+      errorRing: new THREE.MeshBasicMaterial({
+        color: '#EF4444',
+        transparent: true,
+        opacity: 0.8,
+        side: THREE.DoubleSide,
+      }),
+    }),
+    [isFemale]
+  );
+
   useEffect(() => {
     let active = true;
     setLoadError(null);
+    setDownloadProgress(0);
 
-    fetchAndParseVRM(url)
+    fetchAndParseVRM(url, (pct) => {
+      if (active) setDownloadProgress(pct);
+    })
       .then((baseScene) => {
         if (!active) return;
         // Clone the scene for independent bone transformations
@@ -146,6 +236,11 @@ export function VRMAvatarRenderer({
 
   // Animation frame loop: walking swing, breathing, speaking halo
   useFrame((_, delta) => {
+    // Animate loading rings while model is downloading
+    if (loadingRingsRef.current && !modelGroup) {
+      loadingRingsRef.current.rotation.y += delta * 2;
+    }
+
     // Speaking halo pulsating animation
     if (speakingHaloRef.current) {
       if (isSpeaking) {
@@ -255,12 +350,58 @@ export function VRMAvatarRenderer({
         />
       )}
 
-      {/* Fallback silhouette if loading or error */}
-      {!modelGroup && !loadError && (
-        <group position={[0, 0.9, 0]}>
-          <mesh castShadow>
-            <cylinderGeometry args={[0.15, 0.2, 1.6, 12]} />
-            <meshStandardMaterial color="#333333" roughness={0.7} wireframe />
+      {/* Stylized Humanoid Loading Silhouette & Rotating Pulse Ring while downloading */}
+      {!modelGroup && (
+        <group position={[0, 0, 0]}>
+          {/* Ground Loading Pulse Ring */}
+          <group ref={loadingRingsRef} position={[0, 0.04, 0]}>
+            <mesh
+              rotation={[-Math.PI / 2, 0, 0]}
+              material={loadError ? loadingMaterials.errorRing : loadingMaterials.ring}
+            >
+              <ringGeometry args={[0.28, 0.36, 24]} />
+            </mesh>
+            <mesh
+              rotation={[-Math.PI / 2, 0, Math.PI / 4]}
+              material={loadError ? loadingMaterials.errorRing : loadingMaterials.ring}
+            >
+              <ringGeometry args={[0.42, 0.46, 24]} />
+            </mesh>
+            {downloadProgress > 0 && downloadProgress < 100 && (
+              <mesh
+                rotation={[-Math.PI / 2, 0, 0]}
+                scale={[downloadProgress / 100, downloadProgress / 100, 1]}
+                material={loadingMaterials.ring}
+              >
+                <circleGeometry args={[0.26, 24]} />
+              </mesh>
+            )}
+          </group>
+
+          {/* Stylized Humanoid Placeholder */}
+          {/* Head */}
+          <mesh position={[0, 1.55, 0]} material={loadingMaterials.silhouette} castShadow>
+            <sphereGeometry args={[0.16, 16, 16]} />
+          </mesh>
+          {/* Torso */}
+          <mesh position={[0, 1.1, 0]} material={loadingMaterials.torso} castShadow>
+            <boxGeometry args={[0.34, 0.52, 0.2]} />
+          </mesh>
+          {/* Left Leg */}
+          <mesh position={[-0.09, 0.45, 0]} material={loadingMaterials.pants} castShadow>
+            <cylinderGeometry args={[0.06, 0.06, 0.72, 8]} />
+          </mesh>
+          {/* Right Leg */}
+          <mesh position={[0.09, 0.45, 0]} material={loadingMaterials.pants} castShadow>
+            <cylinderGeometry args={[0.06, 0.06, 0.72, 8]} />
+          </mesh>
+          {/* Left Arm */}
+          <mesh position={[-0.24, 1.1, 0]} material={loadingMaterials.torso}>
+            <cylinderGeometry args={[0.05, 0.05, 0.46, 8]} />
+          </mesh>
+          {/* Right Arm */}
+          <mesh position={[0.24, 1.1, 0]} material={loadingMaterials.torso}>
+            <cylinderGeometry args={[0.05, 0.05, 0.46, 8]} />
           </mesh>
         </group>
       )}

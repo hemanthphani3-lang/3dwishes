@@ -1,4 +1,4 @@
-import { useState, Suspense } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import { Canvas } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
@@ -6,6 +6,7 @@ import { X, Sparkles, Check, User } from 'lucide-react';
 import type { AvatarConfig } from '@experience-platform/shared-types';
 import { APPROVED_AVATAR_OPTIONS, DEFAULT_AVATAR_CONFIG } from '@experience-platform/validation';
 import { AvatarMesh } from './AvatarMesh';
+import { preloadVRM } from './VRMAvatarRenderer';
 
 export interface AvatarCustomizerModalProps {
   isOpen: boolean;
@@ -29,6 +30,13 @@ export function AvatarCustomizerModal({
   const [config, setConfig] = useState<AvatarConfig>(currentConfig);
   const [activeTab, setActiveTab] = useState<'style' | 'hair' | 'clothing' | 'accessories'>('style');
   const [savedFeedback, setSavedFeedback] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      preloadVRM('/avatars/male_avatar.vrm').catch(() => {});
+      preloadVRM('/avatars/female_avatar.vrm').catch(() => {});
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
   if (typeof document === 'undefined') return null;
