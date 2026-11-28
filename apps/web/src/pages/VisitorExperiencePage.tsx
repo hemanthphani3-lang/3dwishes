@@ -176,6 +176,8 @@ export function VisitorExperiencePage() {
     authToken: session?.access_token,
     guestName: effectiveDisplayName,
     avatarConfig: effectiveAvatarConfig,
+    spawnPosition: data?.currentVersion.sceneData.spawn.position,
+    spawnRotation: data?.currentVersion.sceneData.spawn.rotation,
     enabled: Boolean(experienceId && data && isAuthInitialized && !isJoinModalOpen),
   });
 

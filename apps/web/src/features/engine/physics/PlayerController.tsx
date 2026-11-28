@@ -24,7 +24,8 @@ export interface PlayerControllerProps {
   onMovementChange?: (
     position: [number, number, number],
     rotation: [number, number, number],
-    animationState: 'idle' | 'walking' | 'running'
+    animationState: 'idle' | 'walking' | 'running',
+    teleport?: boolean
   ) => void;
 }
 
@@ -78,6 +79,7 @@ export function PlayerController({
   const frameCountRef = useRef<number>(0);
   const fpsAccumulatorRef = useRef<number>(0);
   const currentFpsRef = useRef<number>(60);
+  const teleportQueuedRef = useRef<boolean>(true); // Initial spawn is a teleport
 
   const { camera } = useThree();
   const { rapier, world } = useRapier();
@@ -103,6 +105,7 @@ export function PlayerController({
     yawRef.current = spawnRotation[1];
     pitchRef.current = spawnRotation[0];
     lastMovingYawRef.current = spawnRotation[1] + Math.PI;
+    teleportQueuedRef.current = true;
     if (avatarMeshRef.current) {
       avatarMeshRef.current.rotation.y = spawnRotation[1] + Math.PI;
     }
@@ -136,6 +139,7 @@ export function PlayerController({
     if (pos.y < MAX_INTERACT_RESPAWN_Y) {
       body.setTranslation({ x: safeSpawn[0], y: safeSpawn[1], z: safeSpawn[2] }, true);
       body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      teleportQueuedRef.current = true;
       return;
     }
 
@@ -325,10 +329,13 @@ export function PlayerController({
       // 8. Stream movement to authoritative multiplayer room server (20Hz)
       if (onMovementChange) {
         const currentYaw = avatarMeshRef.current ? avatarMeshRef.current.rotation.y : lastMovingYawRef.current;
+        const isTeleport = teleportQueuedRef.current;
+        teleportQueuedRef.current = false;
         onMovementChange(
           [pos.x, pos.y, pos.z],
           [pitchRef.current, currentYaw, 0],
-          currentAnim
+          currentAnim,
+          isTeleport
         );
       }
     }

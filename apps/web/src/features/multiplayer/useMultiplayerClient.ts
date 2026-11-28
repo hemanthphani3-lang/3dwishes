@@ -21,6 +21,8 @@ export interface UseMultiplayerOptions {
   authToken?: string;
   guestName?: string;
   avatarConfig?: AvatarConfig;
+  spawnPosition?: Coordinate3D;
+  spawnRotation?: Coordinate3D;
   enabled?: boolean;
 }
 
@@ -29,6 +31,8 @@ export function useMultiplayerClient({
   authToken,
   guestName,
   avatarConfig,
+  spawnPosition,
+  spawnRotation,
   enabled = true,
 }: UseMultiplayerOptions) {
   const [connectionStatus, setConnectionStatus] = useState<MultiplayerConnectionStatus>('disconnected');
@@ -51,11 +55,15 @@ export function useMultiplayerClient({
   const authTokenRef = useRef(authToken);
   const guestNameRef = useRef(guestName);
   const avatarConfigRef = useRef(avatarConfig);
+  const spawnPositionRef = useRef(spawnPosition);
+  const spawnRotationRef = useRef(spawnRotation);
 
   useEffect(() => {
     authTokenRef.current = authToken;
     guestNameRef.current = guestName;
     avatarConfigRef.current = avatarConfig;
+    spawnPositionRef.current = spawnPosition;
+    spawnRotationRef.current = spawnRotation;
   });
 
   // Connect / Reconnect routine
@@ -107,6 +115,8 @@ export function useMultiplayerClient({
               authToken: authTokenRef.current,
               guestName: guestNameRef.current,
               avatarConfig: avatarConfigRef.current,
+              spawnPosition: spawnPositionRef.current,
+              spawnRotation: spawnRotationRef.current,
             },
           })
         );
@@ -265,12 +275,17 @@ export function useMultiplayerClient({
 
   // Send local movement to server (throttled at 20Hz / 50ms)
   const sendMovement = useCallback(
-    (position: Coordinate3D, rotation: Coordinate3D, animationState: 'idle' | 'walking' | 'running' = 'idle') => {
+    (
+      position: Coordinate3D,
+      rotation: Coordinate3D,
+      animationState: 'idle' | 'walking' | 'running' = 'idle',
+      teleport = false
+    ) => {
       if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
 
       const now = Date.now();
-      if (now - lastMoveSentRef.current < 50) {
-        // Enforce 20Hz cap
+      if (!teleport && now - lastMoveSentRef.current < 50) {
+        // Enforce 20Hz cap unless instant teleport
         return;
       }
 
@@ -281,7 +296,7 @@ export function useMultiplayerClient({
       const dry = Math.abs(rotation[1] - lastSentRotRef.current[1]);
       const isStateChanged = animationState !== lastSentAnimStateRef.current;
 
-      if (!isStateChanged && dx < 0.005 && dy < 0.005 && dz < 0.005 && dry < 0.01 && animationState === 'idle') {
+      if (!teleport && !isStateChanged && dx < 0.005 && dy < 0.005 && dz < 0.005 && dry < 0.01 && animationState === 'idle') {
         return;
       }
 
@@ -298,6 +313,7 @@ export function useMultiplayerClient({
             rotation,
             animationState,
             timestamp: now,
+            teleport,
           },
         })
       );

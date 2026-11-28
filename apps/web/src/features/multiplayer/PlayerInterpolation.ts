@@ -7,6 +7,15 @@ export interface TransformSnapshot {
   timestamp: number;
 }
 
+function sanitizeCoord(coord?: Coordinate3D, fallback: [number, number, number] = [0, 0, 0]): [number, number, number] {
+  if (!coord || !Array.isArray(coord)) return fallback;
+  return [
+    Number.isFinite(coord[0]) ? Number(coord[0]) : fallback[0],
+    Number.isFinite(coord[1]) ? Number(coord[1]) : fallback[1],
+    Number.isFinite(coord[2]) ? Number(coord[2]) : fallback[2],
+  ];
+}
+
 /**
  * High-precision client-side interpolation engine for remote player avatars.
  * Smoothly interpolates discrete 20Hz network ticks into fluid 60fps movement.
@@ -18,15 +27,19 @@ export class PlayerInterpolator {
   private targetRot = new THREE.Euler(0, 0, 0, 'YXZ');
 
   constructor(initialPosition: Coordinate3D = [0, 0, 0], initialRotation: Coordinate3D = [0, 0, 0]) {
-    this.currentPos.set(...initialPosition);
-    this.targetPos.set(...initialPosition);
-    this.currentRot.set(...initialRotation);
-    this.targetRot.set(...initialRotation);
+    const safePos = sanitizeCoord(initialPosition);
+    const safeRot = sanitizeCoord(initialRotation);
+    this.currentPos.set(...safePos);
+    this.targetPos.set(...safePos);
+    this.currentRot.set(...safeRot);
+    this.targetRot.set(...safeRot);
   }
 
   public pushSnapshot(position: Coordinate3D, rotation: Coordinate3D, _timestamp: number = Date.now()) {
-    this.targetPos.set(...position);
-    this.targetRot.set(...rotation);
+    const safePos = sanitizeCoord(position, [this.targetPos.x, this.targetPos.y, this.targetPos.z]);
+    const safeRot = sanitizeCoord(rotation, [this.targetRot.x, this.targetRot.y, this.targetRot.z]);
+    this.targetPos.set(...safePos);
+    this.targetRot.set(...safeRot);
   }
 
   /**

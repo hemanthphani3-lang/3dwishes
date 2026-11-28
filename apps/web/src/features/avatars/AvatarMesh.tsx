@@ -21,11 +21,13 @@ export interface AvatarMeshProps {
 }
 
 const DEFAULT_AVATAR: AvatarConfig = {
-  preset: 'avatar-classic-curator',
-  hairStyle: 'parted-classic',
+  preset: 'avatar-vrm-male',
+  gender: 'male',
+  vrmUrl: '/avatars/male_avatar.vrm',
+  hairStyle: 'classic',
   hairColor: '#2C2219',
-  clothingPreset: 'tweed-jacket',
-  clothingColor: '#46372A',
+  clothingPreset: 'suit',
+  clothingColor: '#1E293B',
   skinTone: '#F4D0B4',
   accessories: [],
 };
@@ -37,17 +39,20 @@ const DEFAULT_AVATAR: AvatarConfig = {
  */
 export function AvatarMesh(props: AvatarMeshProps) {
   const avatarConfig = props.avatarConfig || DEFAULT_AVATAR;
-  const isVRM =
-    avatarConfig.preset === 'avatar-vrm-male' ||
+  const isFemale =
     avatarConfig.preset === 'avatar-vrm-female' ||
-    Boolean(avatarConfig.vrmUrl);
+    avatarConfig.gender === 'female' ||
+    Boolean(avatarConfig.vrmUrl?.toLowerCase().includes('female'));
+
+  const isExplicitProcedural =
+    avatarConfig.preset === 'avatar-classic-curator' &&
+    !avatarConfig.vrmUrl &&
+    avatarConfig.gender !== 'male' &&
+    avatarConfig.gender !== 'female';
+
+  const isVRM = !isExplicitProcedural;
 
   if (isVRM) {
-    const isFemale =
-      avatarConfig.preset === 'avatar-vrm-female' ||
-      avatarConfig.gender === 'female' ||
-      Boolean(avatarConfig.vrmUrl?.toLowerCase().includes('female'));
-
     const vrmUrl =
       avatarConfig.vrmUrl ||
       (isFemale ? '/avatars/female_avatar.vrm' : '/avatars/male_avatar.vrm');

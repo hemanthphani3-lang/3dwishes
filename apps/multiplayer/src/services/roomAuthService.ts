@@ -8,18 +8,6 @@ export interface RoomAuthResult {
   error?: string;
 }
 
-const DEFAULT_AVATAR: AvatarConfig = {
-  preset: 'avatar-vrm-male',
-  gender: 'male',
-  vrmUrl: '/avatars/male_avatar.vrm',
-  hairStyle: 'classic',
-  hairColor: '#3D352E',
-  clothingPreset: 'suit',
-  clothingColor: '#2C2219',
-  skinTone: '#E4B382',
-  accessories: [],
-};
-
 /**
  * Validates connection tickets, tokens, or guest sessions for room admittance
  */
@@ -29,8 +17,25 @@ export class RoomAuthService {
     guestName?: string,
     customAvatar?: Partial<AvatarConfig>
   ): Promise<RoomAuthResult> {
+    const isFemale =
+      customAvatar?.preset === 'avatar-vrm-female' ||
+      customAvatar?.gender === 'female' ||
+      Boolean(customAvatar?.vrmUrl?.toLowerCase().includes('female'));
+
+    const resolvedDefault: AvatarConfig = {
+      preset: isFemale ? 'avatar-vrm-female' : 'avatar-vrm-male',
+      gender: isFemale ? 'female' : 'male',
+      vrmUrl: isFemale ? '/avatars/female_avatar.vrm' : '/avatars/male_avatar.vrm',
+      hairStyle: 'classic',
+      hairColor: isFemale ? '#4A3B32' : '#2C2219',
+      clothingPreset: isFemale ? 'jacket' : 'suit',
+      clothingColor: isFemale ? '#7C3AED' : '#1E293B',
+      skinTone: '#F4D0B4',
+      accessories: [],
+    };
+
     const avatar: AvatarConfig = {
-      ...DEFAULT_AVATAR,
+      ...resolvedDefault,
       ...(customAvatar || {}),
     };
 
@@ -54,8 +59,9 @@ export class RoomAuthService {
               userId,
               displayName,
               avatarConfig: {
-                ...avatar,
+                ...resolvedDefault,
                 ...(payload.user_metadata?.avatar_config || {}),
+                ...(customAvatar || {}),
               },
             };
           }

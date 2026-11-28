@@ -39,8 +39,12 @@ export function RemotePlayerAvatar({ player, isCurator }: RemotePlayerAvatarProp
     if (!groupRef.current) return;
 
     const { position, rotation, velocity } = interpolator.update(delta);
-    groupRef.current.position.set(position[0], position[1], position[2]);
-    groupRef.current.rotation.y = rotation[1];
+    if (Number.isFinite(position[0]) && Number.isFinite(position[1]) && Number.isFinite(position[2])) {
+      groupRef.current.position.set(position[0], position[1], position[2]);
+    }
+    if (Number.isFinite(rotation[1])) {
+      groupRef.current.rotation.y = rotation[1];
+    }
 
     const moving = velocity > 0.1 || player.animationState === 'walking' || player.animationState === 'running';
     if (moving !== isMoving) {

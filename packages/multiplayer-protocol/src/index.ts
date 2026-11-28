@@ -36,6 +36,7 @@ export const MoveInputPayloadSchema = z.object({
   rotation: Coordinate3DSchema,
   animationState: z.enum(['idle', 'walking', 'running', 'inspecting']).default('idle'),
   timestamp: z.number().int().positive(),
+  teleport: z.boolean().optional(),
 });
 export type MoveInputPayload = z.infer<typeof MoveInputPayloadSchema>;
 
@@ -51,9 +52,13 @@ export const InteractPayloadSchema = z.object({
 export type InteractPayload = z.infer<typeof InteractPayloadSchema>;
 
 export const JoinAuthPayloadSchema = z.object({
-  experienceId: z.string().uuid(),
-  invitationCode: z.string().min(6).max(32),
-  authToken: z.string().min(10),
+  experienceId: z.string().min(1),
+  invitationCode: z.string().min(6).max(32).optional(),
+  authToken: z.string().min(10).optional(),
+  guestName: z.string().optional(),
+  avatarConfig: z.record(z.any()).optional(),
+  spawnPosition: Coordinate3DSchema.optional(),
+  spawnRotation: Coordinate3DSchema.optional(),
 });
 export type JoinAuthPayload = z.infer<typeof JoinAuthPayloadSchema>;
 

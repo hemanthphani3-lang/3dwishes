@@ -202,9 +202,11 @@ export function VRMAvatarRenderer({
         if (!active) return;
         // Clone the scene for independent bone transformations
         const cloned = SkeletonUtils.clone(baseScene) as THREE.Group;
+        cloned.visible = true;
 
-        // Configure shadows & raycast ignore
+        // Configure shadows, visibility & raycast ignore
         cloned.traverse((node) => {
+          node.visible = true;
           node.userData.ignoreRaycast = true;
           if ((node as THREE.Mesh).isMesh) {
             const mesh = node as THREE.Mesh;

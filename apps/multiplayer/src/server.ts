@@ -163,7 +163,9 @@ if (typeof Bun !== 'undefined') {
             clientConn,
             authRes.userId,
             authRes.displayName,
-            authRes.avatarConfig
+            authRes.avatarConfig,
+            payload.spawnPosition,
+            payload.spawnRotation
           );
           break;
         }

@@ -196,18 +196,26 @@ export class ExperienceRoom {
         : (now - player.lastUpdated) / 1000;
     const timeDeltaSeconds = Math.max(0.05, Math.min(rawDelta, 5.0));
 
-    // Validate authoritative movement speed (<= 12.0 units/sec)
-    const isSpeedValid = validatePlayerVelocity(
-      player.position,
-      payload.position,
-      timeDeltaSeconds,
-      12.0
-    );
+    const isFirstMove = !player.hasMoved;
+    const isGracePeriod = (now - player.joinedAt) < 3000;
+    const isTeleport = Boolean(payload.teleport);
 
-    if (!isSpeedValid) {
-      return false;
+    if (!isFirstMove && !isGracePeriod && !isTeleport) {
+      // Validate authoritative movement speed (<= 14.0 units/sec with network jitter buffer)
+      const isSpeedValid = validatePlayerVelocity(
+        player.position,
+        payload.position,
+        timeDeltaSeconds,
+        14.0
+      );
+
+      if (!isSpeedValid) {
+        player.lastUpdated = now;
+        return false;
+      }
     }
 
+    player.hasMoved = true;
     player.position = payload.position;
     player.rotation = payload.rotation;
     player.animationState = payload.animationState;

@@ -17,6 +17,8 @@ export interface PlayerState {
   isSpeaking: boolean;
   currentExhibitId: string | null;
   lastUpdated: number;
+  joinedAt: number;
+  hasMoved: boolean;
 }
 
 export function createDefaultPlayerState(
@@ -27,6 +29,7 @@ export function createDefaultPlayerState(
   spawnPosition: Coordinate3D = [0, 0, 5],
   spawnRotation: Coordinate3D = [0, 0, 0]
 ): PlayerState {
+  const now = Date.now();
   return {
     sessionId,
     userId,
@@ -38,6 +41,8 @@ export function createDefaultPlayerState(
     isInspecting: false,
     isSpeaking: false,
     currentExhibitId: null,
-    lastUpdated: Date.now(),
+    lastUpdated: now,
+    joinedAt: now,
+    hasMoved: false,
   };
 }
