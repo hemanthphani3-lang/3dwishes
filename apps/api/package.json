@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "bun --watch --env-file=../../.env.local src/server.ts",
     "start": "bun src/server.ts",
-    "build": "tsc --noEmit",
+    "build": "bun build src/index.ts --outfile api/index.js --target node",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
