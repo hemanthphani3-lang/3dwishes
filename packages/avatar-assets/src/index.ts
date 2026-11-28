@@ -1,4 +1,4 @@
-import rawCatalog from "./catalog.json";
+import { CATALOG_DATA } from "./catalogData";
 import {
   CatalogManifest,
   CatalogItem,
@@ -6,7 +6,7 @@ import {
   AvatarSlot,
 } from "@experience-platform/avatar-types";
 
-export const AVATAR_CATALOG: CatalogManifest = rawCatalog as unknown as CatalogManifest;
+export const AVATAR_CATALOG: CatalogManifest = CATALOG_DATA;
 
 export const DEFAULT_AVATAR_LOADOUT: AvatarLoadout = {
   baseBodyId: "curator_base",
