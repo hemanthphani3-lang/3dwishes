@@ -12,6 +12,8 @@ export interface AvatarMeshProps {
   isSpeaking?: boolean;
   animationState?: 'idle' | 'walking' | 'running' | 'inspecting';
   isMoving?: boolean;
+  isGrounded?: boolean;
+  isLocalPlayer?: boolean;
   leftLegRef?: React.RefObject<THREE.Mesh>;
   rightLegRef?: React.RefObject<THREE.Mesh>;
   leftArmRef?: React.RefObject<THREE.Mesh>;
@@ -57,6 +59,8 @@ export function AvatarMesh(props: AvatarMeshProps) {
         isSpeaking={props.isSpeaking}
         animationState={props.animationState}
         isMoving={props.isMoving}
+        isGrounded={props.isGrounded}
+        isLocalPlayer={props.isLocalPlayer}
         gender={isFemale ? 'female' : 'male'}
       />
     );

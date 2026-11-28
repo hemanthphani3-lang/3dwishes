@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { engineInput } from '../engine/input/inputState';
 
 export interface VRMAvatarRendererProps {
   url: string;
@@ -10,6 +11,8 @@ export interface VRMAvatarRendererProps {
   isSpeaking?: boolean;
   animationState?: 'idle' | 'walking' | 'running' | 'inspecting';
   isMoving?: boolean;
+  isGrounded?: boolean;
+  isLocalPlayer?: boolean;
   gender?: 'male' | 'female';
 }
 
@@ -97,10 +100,14 @@ interface BoneRig {
   rightUpperArm?: THREE.Object3D;
   leftLowerArm?: THREE.Object3D;
   rightLowerArm?: THREE.Object3D;
+  leftHand?: THREE.Object3D;
+  rightHand?: THREE.Object3D;
   leftUpperLeg?: THREE.Object3D;
   rightUpperLeg?: THREE.Object3D;
   leftLowerLeg?: THREE.Object3D;
   rightLowerLeg?: THREE.Object3D;
+  leftFoot?: THREE.Object3D;
+  rightFoot?: THREE.Object3D;
 }
 
 /**
@@ -115,6 +122,8 @@ export function VRMAvatarRenderer({
   isSpeaking = false,
   animationState = 'idle',
   isMoving = false,
+  isGrounded = true,
+  isLocalPlayer = false,
   gender,
 }: VRMAvatarRendererProps) {
   const groupRef = useRef<THREE.Group>(null);
@@ -124,6 +133,10 @@ export function VRMAvatarRenderer({
   const [bones, setBones] = useState<BoneRig | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [downloadProgress, setDownloadProgress] = useState<number>(0);
+
+  // Gait cycle timing and rest height
+  const walkCycleRef = useRef<number>(0);
+  const baseHipsYRef = useRef<number | null>(null);
 
   // Compute model scale
   const isFemale = gender === 'female' || url.toLowerCase().includes('female');
@@ -211,15 +224,25 @@ export function VRMAvatarRenderer({
           rightUpperArm: cloned.getObjectByName('J_Bip_R_UpperArm') || undefined,
           leftLowerArm: cloned.getObjectByName('J_Bip_L_LowerArm') || undefined,
           rightLowerArm: cloned.getObjectByName('J_Bip_R_LowerArm') || undefined,
+          leftHand: cloned.getObjectByName('J_Bip_L_Hand') || undefined,
+          rightHand: cloned.getObjectByName('J_Bip_R_Hand') || undefined,
           leftUpperLeg: cloned.getObjectByName('J_Bip_L_UpperLeg') || undefined,
           rightUpperLeg: cloned.getObjectByName('J_Bip_R_UpperLeg') || undefined,
           leftLowerLeg: cloned.getObjectByName('J_Bip_L_LowerLeg') || undefined,
           rightLowerLeg: cloned.getObjectByName('J_Bip_R_LowerLeg') || undefined,
+          leftFoot: cloned.getObjectByName('J_Bip_L_Foot') || undefined,
+          rightFoot: cloned.getObjectByName('J_Bip_R_Foot') || undefined,
         };
 
-        // Initialize arms dropped naturally by the body in A-pose
-        if (rig.leftUpperArm) rig.leftUpperArm.rotation.z = -1.25;
-        if (rig.rightUpperArm) rig.rightUpperArm.rotation.z = 1.25;
+        if (rig.hips) {
+          baseHipsYRef.current = rig.hips.position.y;
+        }
+
+        // Initialize arms in relaxed athletic tactical stance
+        if (rig.leftUpperArm) rig.leftUpperArm.rotation.set(0.05, 0.15, -1.22);
+        if (rig.rightUpperArm) rig.rightUpperArm.rotation.set(0.05, -0.15, 1.22);
+        if (rig.leftLowerArm) rig.leftLowerArm.rotation.set(0, -0.32, 0);
+        if (rig.rightLowerArm) rig.rightLowerArm.rotation.set(0, 0.32, 0);
 
         setModelGroup(cloned);
         setBones(rig);
@@ -255,66 +278,176 @@ export function VRMAvatarRenderer({
 
     if (!bones) return;
 
-    const moving = isMoving || animationState === 'walking' || animationState === 'running';
+    // Movement detection: instantaneous local input + props for remote multiplayer
+    const isLocalMoving = Boolean(
+      isLocalPlayer && Math.hypot(engineInput.moveX, engineInput.moveY) > 0.05
+    );
+    const moving = isLocalMoving || isMoving || animationState === 'walking' || animationState === 'running';
+    const isSprinting = Boolean((isLocalPlayer && engineInput.sprint) || animationState === 'running');
+    const grounded = isGrounded ?? true;
 
-    if (moving) {
-      const walkSpeed = animationState === 'running' ? 12 : 7;
-      const t = Date.now() * 0.001 * walkSpeed;
-      const angle = Math.sin(t) * 0.42;
+    // Advance gait cycle when moving
+    if (moving && grounded) {
+      const cadence = isSprinting ? 13.8 : 8.8;
+      walkCycleRef.current += delta * cadence;
+    }
 
-      // Leg swings
-      if (bones.leftUpperLeg) bones.leftUpperLeg.rotation.x = angle;
-      if (bones.rightUpperLeg) bones.rightUpperLeg.rotation.x = -angle;
+    const stride = Math.sin(walkCycleRef.current);
+    const strideCos = Math.cos(walkCycleRef.current);
+    const baseHipsY = baseHipsYRef.current ?? (isFemale ? 0.72 : 1.02);
 
-      // Slight knee bend on back-swing
-      if (bones.leftLowerLeg) bones.leftLowerLeg.rotation.x = Math.max(0, -angle * 0.5);
-      if (bones.rightLowerLeg) bones.rightLowerLeg.rotation.x = Math.max(0, angle * 0.5);
+    let targetHipsY = baseHipsY;
+    let targetHipsPosX = 0;
+    let targetHipsRotY = 0;
+    let targetHipsRotZ = 0;
 
-      // Arm swings while maintaining relaxed downward rest angle on Z
-      if (bones.leftUpperArm) {
-        bones.leftUpperArm.rotation.z = -1.25;
-        bones.leftUpperArm.rotation.y = -angle * 0.5;
+    let targetSpineRotX = 0;
+    let targetSpineRotY = 0;
+    let targetSpineRotZ = 0;
+    let targetHeadRotX = 0;
+    let targetHeadRotY = 0;
+
+    let targetLeftUpperLegX = 0;
+    let targetRightUpperLegX = 0;
+    let targetLeftLowerLegX = 0;
+    let targetRightLowerLegX = 0;
+    let targetLeftFootX = 0;
+    let targetRightFootX = 0;
+
+    let targetLeftUpperArmX = 0.05;
+    let targetRightUpperArmX = 0.05;
+    let targetLeftUpperArmY = 0.15;
+    let targetRightUpperArmY = -0.15;
+    let targetLeftUpperArmZ = -1.22;
+    let targetRightUpperArmZ = 1.22;
+    let targetLeftLowerArmY = -0.32;
+    let targetRightLowerArmY = 0.32;
+
+    if (!grounded) {
+      // In-air jump pose (Free Fire style)
+      targetHipsY = baseHipsY + 0.04;
+      targetSpineRotX = 0.12;
+      targetLeftUpperLegX = -0.35;
+      targetRightUpperLegX = -0.22;
+      targetLeftLowerLegX = 0.65;
+      targetRightLowerLegX = 0.52;
+      targetLeftUpperArmX = -0.35;
+      targetRightUpperArmX = -0.35;
+      targetLeftUpperArmZ = -0.95;
+      targetRightUpperArmZ = 0.95;
+      targetLeftLowerArmY = -0.55;
+      targetRightLowerArmY = 0.55;
+    } else if (moving) {
+      // Free Fire / Battle Royale Athletic Locomotion Rig
+      const legAmp = isSprinting ? 0.75 : 0.46;
+      const armAmp = isSprinting ? 0.72 : 0.42;
+
+      // 1. Pelvis / Hips (Vertical gait bobbing & natural pelvic rotation)
+      const hipBob = Math.abs(stride) * (isSprinting ? 0.048 : 0.032);
+      targetHipsY = baseHipsY - hipBob;
+      targetHipsRotY = stride * (isSprinting ? 0.12 : 0.07);
+      targetHipsRotZ = -strideCos * (isSprinting ? 0.04 : 0.022);
+
+      // 2. Spine & Torso (Athletic forward lean & counter-rotation)
+      targetSpineRotX = isSprinting ? 0.22 : 0.08;
+      targetSpineRotY = -stride * (isSprinting ? 0.09 : 0.05);
+      targetSpineRotZ = strideCos * 0.02;
+      targetHeadRotX = -(targetSpineRotX * 0.65);
+      targetHeadRotY = -targetSpineRotY * 0.75;
+
+      // 3. Legs & Knees
+      targetLeftUpperLegX = -stride * legAmp;
+      targetRightUpperLegX = stride * legAmp;
+
+      if (targetLeftUpperLegX > 0) {
+        targetLeftLowerLegX = targetLeftUpperLegX * (isSprinting ? 1.6 : 1.1) + Math.max(0, -strideCos) * (isSprinting ? 0.5 : 0.25);
+      } else {
+        targetLeftLowerLegX = Math.max(0, -strideCos) * (isSprinting ? 0.6 : 0.3);
       }
-      if (bones.rightUpperArm) {
-        bones.rightUpperArm.rotation.z = 1.25;
-        bones.rightUpperArm.rotation.y = -angle * 0.5;
-      }
+      targetLeftLowerLegX = Math.max(0, Math.min(1.4, targetLeftLowerLegX));
 
-      // Slight spine counter-rotation
-      if (bones.spine) {
-        bones.spine.rotation.y = -angle * 0.1;
+      if (targetRightUpperLegX > 0) {
+        targetRightLowerLegX = targetRightUpperLegX * (isSprinting ? 1.6 : 1.1) + Math.max(0, strideCos) * (isSprinting ? 0.5 : 0.25);
+      } else {
+        targetRightLowerLegX = Math.max(0, strideCos) * (isSprinting ? 0.6 : 0.3);
       }
+      targetRightLowerLegX = Math.max(0, Math.min(1.4, targetRightLowerLegX));
+
+      targetLeftFootX = stride * (isSprinting ? 0.28 : 0.18);
+      targetRightFootX = -stride * (isSprinting ? 0.28 : 0.18);
+
+      // 4. Arms & Forearms (Counter-pumping opposite to legs with forward flexed elbows)
+      targetLeftUpperArmX = -0.15 + stride * armAmp;
+      targetRightUpperArmX = -0.15 - stride * armAmp;
+      targetLeftUpperArmZ = isSprinting ? -1.08 : -1.2;
+      targetRightUpperArmZ = isSprinting ? 1.08 : 1.2;
+      targetLeftUpperArmY = 0.15 + stride * 0.08;
+      targetRightUpperArmY = -0.15 + stride * 0.08;
+
+      const leftForwardFlex = Math.max(0, -stride * armAmp);
+      const rightForwardFlex = Math.max(0, stride * armAmp);
+      targetLeftLowerArmY = -(isSprinting ? 0.85 : 0.55) - leftForwardFlex * 0.35;
+      targetRightLowerArmY = (isSprinting ? 0.85 : 0.55) + rightForwardFlex * 0.35;
     } else {
-      // Return to resting idle pose with smooth lerp
-      if (bones.leftUpperLeg) {
-        bones.leftUpperLeg.rotation.x = THREE.MathUtils.lerp(bones.leftUpperLeg.rotation.x, 0, 0.1);
-      }
-      if (bones.rightUpperLeg) {
-        bones.rightUpperLeg.rotation.x = THREE.MathUtils.lerp(bones.rightUpperLeg.rotation.x, 0, 0.1);
-      }
-      if (bones.leftLowerLeg) {
-        bones.leftLowerLeg.rotation.x = THREE.MathUtils.lerp(bones.leftLowerLeg.rotation.x, 0, 0.1);
-      }
-      if (bones.rightLowerLeg) {
-        bones.rightLowerLeg.rotation.x = THREE.MathUtils.lerp(bones.rightLowerLeg.rotation.x, 0, 0.1);
-      }
+      // Idle Breathing & Natural Tactical Rest Pose
+      const breathTime = Date.now() * 0.002;
+      targetHipsY = baseHipsY;
+      targetHipsPosX = Math.sin(breathTime * 0.7) * 0.006;
+      targetHipsRotZ = Math.sin(breathTime * 0.7) * 0.012;
+      targetSpineRotX = Math.sin(breathTime) * 0.025;
+    }
 
-      // Arms rest gently at sides
-      if (bones.leftUpperArm) {
-        bones.leftUpperArm.rotation.z = THREE.MathUtils.lerp(bones.leftUpperArm.rotation.z, -1.25, 0.1);
-        bones.leftUpperArm.rotation.y = THREE.MathUtils.lerp(bones.leftUpperArm.rotation.y, 0, 0.1);
-      }
-      if (bones.rightUpperArm) {
-        bones.rightUpperArm.rotation.z = THREE.MathUtils.lerp(bones.rightUpperArm.rotation.z, 1.25, 0.1);
-        bones.rightUpperArm.rotation.y = THREE.MathUtils.lerp(bones.rightUpperArm.rotation.y, 0, 0.1);
-      }
+    // Smooth 60fps interpolation across all bones
+    const lerpFactor = Math.min(1, delta * (moving ? 15 : 8));
 
-      // Subtle breathing motion on spine
-      if (bones.spine) {
-        const breath = Math.sin(Date.now() * 0.002) * 0.025;
-        bones.spine.rotation.x = breath;
-        bones.spine.rotation.y = THREE.MathUtils.lerp(bones.spine.rotation.y, 0, 0.1);
-      }
+    if (bones.hips) {
+      bones.hips.position.y = THREE.MathUtils.lerp(bones.hips.position.y, targetHipsY, lerpFactor);
+      bones.hips.position.x = THREE.MathUtils.lerp(bones.hips.position.x, targetHipsPosX, lerpFactor);
+      bones.hips.rotation.y = THREE.MathUtils.lerp(bones.hips.rotation.y, targetHipsRotY, lerpFactor);
+      bones.hips.rotation.z = THREE.MathUtils.lerp(bones.hips.rotation.z, targetHipsRotZ, lerpFactor);
+    }
+    if (bones.spine) {
+      bones.spine.rotation.x = THREE.MathUtils.lerp(bones.spine.rotation.x, targetSpineRotX, lerpFactor);
+      bones.spine.rotation.y = THREE.MathUtils.lerp(bones.spine.rotation.y, targetSpineRotY, lerpFactor);
+      bones.spine.rotation.z = THREE.MathUtils.lerp(bones.spine.rotation.z, targetSpineRotZ, lerpFactor);
+    }
+    if (bones.head) {
+      bones.head.rotation.x = THREE.MathUtils.lerp(bones.head.rotation.x, targetHeadRotX, lerpFactor);
+      bones.head.rotation.y = THREE.MathUtils.lerp(bones.head.rotation.y, targetHeadRotY, lerpFactor);
+    }
+    if (bones.leftUpperLeg) {
+      bones.leftUpperLeg.rotation.x = THREE.MathUtils.lerp(bones.leftUpperLeg.rotation.x, targetLeftUpperLegX, lerpFactor);
+    }
+    if (bones.rightUpperLeg) {
+      bones.rightUpperLeg.rotation.x = THREE.MathUtils.lerp(bones.rightUpperLeg.rotation.x, targetRightUpperLegX, lerpFactor);
+    }
+    if (bones.leftLowerLeg) {
+      bones.leftLowerLeg.rotation.x = THREE.MathUtils.lerp(bones.leftLowerLeg.rotation.x, targetLeftLowerLegX, lerpFactor);
+    }
+    if (bones.rightLowerLeg) {
+      bones.rightLowerLeg.rotation.x = THREE.MathUtils.lerp(bones.rightLowerLeg.rotation.x, targetRightLowerLegX, lerpFactor);
+    }
+    if (bones.leftFoot) {
+      bones.leftFoot.rotation.x = THREE.MathUtils.lerp(bones.leftFoot.rotation.x, targetLeftFootX, lerpFactor);
+    }
+    if (bones.rightFoot) {
+      bones.rightFoot.rotation.x = THREE.MathUtils.lerp(bones.rightFoot.rotation.x, targetRightFootX, lerpFactor);
+    }
+    if (bones.leftUpperArm) {
+      bones.leftUpperArm.rotation.x = THREE.MathUtils.lerp(bones.leftUpperArm.rotation.x, targetLeftUpperArmX, lerpFactor);
+      bones.leftUpperArm.rotation.y = THREE.MathUtils.lerp(bones.leftUpperArm.rotation.y, targetLeftUpperArmY, lerpFactor);
+      bones.leftUpperArm.rotation.z = THREE.MathUtils.lerp(bones.leftUpperArm.rotation.z, targetLeftUpperArmZ, lerpFactor);
+    }
+    if (bones.rightUpperArm) {
+      bones.rightUpperArm.rotation.x = THREE.MathUtils.lerp(bones.rightUpperArm.rotation.x, targetRightUpperArmX, lerpFactor);
+      bones.rightUpperArm.rotation.y = THREE.MathUtils.lerp(bones.rightUpperArm.rotation.y, targetRightUpperArmY, lerpFactor);
+      bones.rightUpperArm.rotation.z = THREE.MathUtils.lerp(bones.rightUpperArm.rotation.z, targetRightUpperArmZ, lerpFactor);
+    }
+    if (bones.leftLowerArm) {
+      bones.leftLowerArm.rotation.y = THREE.MathUtils.lerp(bones.leftLowerArm.rotation.y, targetLeftLowerArmY, lerpFactor);
+    }
+    if (bones.rightLowerArm) {
+      bones.rightLowerArm.rotation.y = THREE.MathUtils.lerp(bones.rightLowerArm.rotation.y, targetRightLowerArmY, lerpFactor);
     }
   });
 

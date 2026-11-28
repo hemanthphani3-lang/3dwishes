@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { CapsuleCollider, RigidBody, useRapier, type RapierRigidBody } from '@react-three/rapier';
@@ -63,6 +63,11 @@ export function PlayerController({
   const rightArmRef = useRef<THREE.Mesh>(null);
   const walkCycleRef = useRef<number>(0);
 
+  const [animationState, setAnimationState] = useState<'idle' | 'walking' | 'running'>('idle');
+  const animStateRef = useRef<'idle' | 'walking' | 'running'>('idle');
+  const [isGroundedState, setIsGroundedState] = useState<boolean>(true);
+  const isGroundedRef = useRef<boolean>(true);
+
   const yawRef = useRef<number>(spawnRotation[1]);
   const pitchRef = useRef<number>(spawnRotation[0]);
   const telemetryTimerRef = useRef<number>(0);
@@ -93,6 +98,9 @@ export function PlayerController({
     body.setLinvel({ x: 0, y: 0, z: 0 }, true);
     yawRef.current = spawnRotation[1];
     pitchRef.current = spawnRotation[0];
+    if (avatarMeshRef.current) {
+      avatarMeshRef.current.rotation.y = spawnRotation[1] + Math.PI;
+    }
   }, [respawnNonce, safeSpawn, spawnRotation]);
 
   useFrame((_, delta) => {
@@ -143,6 +151,11 @@ export function PlayerController({
     const groundDistance = getRayHitDistance(groundHit);
     const isGrounded = groundDistance !== null && groundDistance <= 0.44;
 
+    if (isGrounded !== isGroundedRef.current) {
+      isGroundedRef.current = isGrounded;
+      setIsGroundedState(isGrounded);
+    }
+
     // 5. Horizontal velocity + jump
     const currentVel = body.linvel();
     let vx = 0;
@@ -169,13 +182,28 @@ export function PlayerController({
 
     body.setLinvel({ x: vx, y: vy, z: vz }, true);
 
-    // Update avatar proxy visual position & yaw
+    const isMoving = Math.hypot(vx, vz) > 0.1;
+    const currentAnim = isMoving ? (engineInput.sprint ? 'running' : 'walking') : 'idle';
+    if (currentAnim !== animStateRef.current) {
+      animStateRef.current = currentAnim;
+      setAnimationState(currentAnim);
+    }
+
+    // Update avatar visual position & Free Fire style facing rotation
     if (avatarMeshRef.current) {
       avatarMeshRef.current.position.set(pos.x, pos.y, pos.z);
-      avatarMeshRef.current.rotation.y = yawRef.current;
 
-      // Animate limbs smoothly when moving
-      const isMoving = Math.hypot(vx, vz) > 0.1;
+      // Free Fire / 3rd-person BR character orientation:
+      // When moving, the character rotates smoothly toward the direction of travel: Math.atan2(vx, vz)
+      // When idle, character smoothly faces forward relative to camera: yawRef.current + Math.PI
+      const targetYaw = isMoving ? Math.atan2(vx, vz) : yawRef.current + Math.PI;
+
+      let diff = targetYaw - avatarMeshRef.current.rotation.y;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      avatarMeshRef.current.rotation.y += diff * Math.min(1, clampedDelta * (isMoving ? 15 : 7));
+
+      // Animate procedural limbs smoothly when moving
       walkCycleRef.current += isMoving ? clampedDelta * (engineInput.sprint ? 14 : 9) : 0;
       const walkAngle = Math.sin(walkCycleRef.current);
 
@@ -262,12 +290,11 @@ export function PlayerController({
 
       // 8. Stream movement to authoritative multiplayer room server
       if (onMovementChange) {
-        const isMoving = Math.hypot(vx, vz) > 0.1;
-        const animationState = isMoving ? (engineInput.sprint ? 'running' : 'walking') : 'idle';
+        const currentYaw = avatarMeshRef.current ? avatarMeshRef.current.rotation.y : yawRef.current + Math.PI;
         onMovementChange(
           [pos.x, pos.y, pos.z],
-          [pitchRef.current, yawRef.current, 0],
-          animationState
+          [pitchRef.current, currentYaw, 0],
+          currentAnim
         );
       }
     }
@@ -295,10 +322,19 @@ export function PlayerController({
 
       {/* 3D Avatar (Procedural or VRM) */}
       {shouldRenderAvatar && (
-        <group ref={avatarMeshRef} position={safeSpawn} userData={{ ignoreRaycast: true }}>
+        <group
+          ref={avatarMeshRef}
+          position={safeSpawn}
+          rotation={[0, spawnRotation[1] + Math.PI, 0]}
+          userData={{ ignoreRaycast: true }}
+        >
           <AvatarMesh
             avatarConfig={avatarConfig}
             isCurator={isCurator}
+            isMoving={animationState !== 'idle'}
+            animationState={animationState}
+            isGrounded={isGroundedState}
+            isLocalPlayer={true}
             leftLegRef={leftLegRef}
             rightLegRef={rightLegRef}
             leftArmRef={leftArmRef}
