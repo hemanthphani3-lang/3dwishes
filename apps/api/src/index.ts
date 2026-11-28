@@ -86,5 +86,20 @@ export function main() {
   };
 }
 
+import { getRequestListener } from '@hono/node-server';
+
 const app = createApiApp();
-export default app;
+const nodeListener = getRequestListener(app.fetch);
+
+const handler: any = (req: any, res?: any) => {
+  if (res && typeof res.writeHead === 'function') {
+    return nodeListener(req, res);
+  }
+  return app.fetch(req);
+};
+
+Object.assign(handler, app);
+handler.fetch = app.fetch.bind(app);
+
+export default handler;
+

@@ -1,4 +1,4 @@
-import { serve } from '@hono/node-server';
+import { serve, getRequestListener } from '@hono/node-server';
 import { createApiApp } from './app';
 
 const port = Number(process.env.PORT) || 4000;
@@ -12,4 +12,17 @@ if (!process.env.VERCEL) {
   console.log(`Experience Platform API listening on http://localhost:${port}`);
 }
 
-export default app;
+const nodeListener = getRequestListener(app.fetch);
+
+const handler: any = (req: any, res?: any) => {
+  if (res && typeof res.writeHead === 'function') {
+    return nodeListener(req, res);
+  }
+  return app.fetch(req);
+};
+
+Object.assign(handler, app);
+handler.fetch = app.fetch.bind(app);
+
+export default handler;
+
