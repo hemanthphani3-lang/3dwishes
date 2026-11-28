@@ -12,11 +12,15 @@ import {
 } from './math';
 
 import { useStudioStore } from '../../studio/useStudioStore';
+import type { AvatarConfig } from '@experience-platform/shared-types';
+import { AvatarMesh } from '../../avatars/AvatarMesh';
 
 export interface PlayerControllerProps {
   spawnPosition?: [number, number, number];
   spawnRotation?: [number, number, number];
   driveCamera?: boolean;
+  avatarConfig?: AvatarConfig;
+  isCurator?: boolean;
   onMovementChange?: (
     position: [number, number, number],
     rotation: [number, number, number],
@@ -46,6 +50,8 @@ export function PlayerController({
   spawnPosition = [0, 0.2, 7],
   spawnRotation = [0, 0, 0],
   driveCamera = true,
+  avatarConfig,
+  isCurator = false,
   onMovementChange,
 }: PlayerControllerProps) {
   const safeSpawn = sanitizeSpawnPosition(spawnPosition);
@@ -287,80 +293,17 @@ export function PlayerController({
         <CapsuleCollider args={[0.55, 0.35]} position={[0, 0.9, 0]} />
       </RigidBody>
 
-      {/* Stylized Archival Curator Avatar */}
+      {/* 3D Avatar (Procedural or VRM) */}
       {shouldRenderAvatar && (
         <group ref={avatarMeshRef} position={safeSpawn} userData={{ ignoreRaycast: true }}>
-          {/* Main Torso: Elegant Curator Blazer */}
-          <mesh position={[0, 0.98, 0]} castShadow userData={{ ignoreRaycast: true }}>
-            <capsuleGeometry args={[0.26, 0.52, 8, 16]} />
-            <meshStandardMaterial color="#2B2118" roughness={0.7} />
-          </mesh>
-
-          {/* Inner Shirt / Collar */}
-          <mesh position={[0, 1.15, -0.16]} userData={{ ignoreRaycast: true }}>
-            <boxGeometry args={[0.16, 0.22, 0.08]} />
-            <meshStandardMaterial color="#FDFBF7" roughness={0.4} />
-          </mesh>
-
-          {/* Golden Curator Badge */}
-          <mesh position={[-0.12, 1.12, -0.22]} userData={{ ignoreRaycast: true }}>
-            <boxGeometry args={[0.07, 0.09, 0.02]} />
-            <meshStandardMaterial color="#D4AF37" metalness={0.8} roughness={0.2} />
-          </mesh>
-
-          {/* Head */}
-          <mesh position={[0, 1.58, 0]} castShadow userData={{ ignoreRaycast: true }}>
-            <sphereGeometry args={[0.19, 16, 16]} />
-            <meshStandardMaterial color="#E8BEAC" roughness={0.5} />
-          </mesh>
-
-          {/* Curator Hair / Cap */}
-          <mesh position={[0, 1.66, 0.02]} castShadow userData={{ ignoreRaycast: true }}>
-            <sphereGeometry args={[0.2, 16, 16, 0, Math.PI * 2, 0, Math.PI * 0.55]} />
-            <meshStandardMaterial color="#1A1412" roughness={0.9} />
-          </mesh>
-
-          {/* Glasses / Visor */}
-          <mesh position={[0, 1.6, -0.17]} userData={{ ignoreRaycast: true }}>
-            <boxGeometry args={[0.22, 0.06, 0.06]} />
-            <meshStandardMaterial color="#948075" roughness={0.2} metalness={0.7} />
-          </mesh>
-
-          {/* Left Arm */}
-          <mesh ref={leftArmRef} position={[-0.32, 0.98, 0]} castShadow userData={{ ignoreRaycast: true }}>
-            <capsuleGeometry args={[0.07, 0.42, 6, 12]} />
-            <meshStandardMaterial color="#2B2118" roughness={0.7} />
-          </mesh>
-
-          {/* Right Arm */}
-          <mesh ref={rightArmRef} position={[0.32, 0.98, 0]} castShadow userData={{ ignoreRaycast: true }}>
-            <capsuleGeometry args={[0.07, 0.42, 6, 12]} />
-            <meshStandardMaterial color="#2B2118" roughness={0.7} />
-          </mesh>
-
-          {/* Left Leg */}
-          <mesh ref={leftLegRef} position={[-0.14, 0.42, 0]} castShadow userData={{ ignoreRaycast: true }}>
-            <capsuleGeometry args={[0.09, 0.45, 6, 12]} />
-            <meshStandardMaterial color="#1E1915" roughness={0.8} />
-          </mesh>
-
-          {/* Right Leg */}
-          <mesh ref={rightLegRef} position={[0.14, 0.42, 0]} castShadow userData={{ ignoreRaycast: true }}>
-            <capsuleGeometry args={[0.09, 0.45, 6, 12]} />
-            <meshStandardMaterial color="#1E1915" roughness={0.8} />
-          </mesh>
-
-          {/* Left Shoe */}
-          <mesh position={[-0.14, 0.06, -0.05]} castShadow userData={{ ignoreRaycast: true }}>
-            <boxGeometry args={[0.13, 0.1, 0.22]} />
-            <meshStandardMaterial color="#110E0C" roughness={0.4} />
-          </mesh>
-
-          {/* Right Shoe */}
-          <mesh position={[0.14, 0.06, -0.05]} castShadow userData={{ ignoreRaycast: true }}>
-            <boxGeometry args={[0.13, 0.1, 0.22]} />
-            <meshStandardMaterial color="#110E0C" roughness={0.4} />
-          </mesh>
+          <AvatarMesh
+            avatarConfig={avatarConfig}
+            isCurator={isCurator}
+            leftLegRef={leftLegRef}
+            rightLegRef={rightLegRef}
+            leftArmRef={leftArmRef}
+            rightArmRef={rightArmRef}
+          />
         </group>
       )}
     </>

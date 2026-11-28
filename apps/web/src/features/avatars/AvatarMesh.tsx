@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import type { AvatarConfig } from '@experience-platform/shared-types';
 import type { AvatarLoadout } from '@experience-platform/avatar-types';
+import { VRMAvatarRenderer } from './VRMAvatarRenderer';
 
 export interface AvatarMeshProps {
   avatarConfig?: AvatarConfig;
@@ -28,11 +29,48 @@ const DEFAULT_AVATAR: AvatarConfig = {
 };
 
 /**
- * Modular 3D Avatar Mesh Renderer
+ * Unified 3D Avatar Mesh Component
+ * Automatically switches between authentic VRM 1.0 models (male/female)
+ * and modular procedural avatars based on persona selection.
+ */
+export function AvatarMesh(props: AvatarMeshProps) {
+  const avatarConfig = props.avatarConfig || DEFAULT_AVATAR;
+  const isVRM =
+    avatarConfig.preset === 'avatar-vrm-male' ||
+    avatarConfig.preset === 'avatar-vrm-female' ||
+    Boolean(avatarConfig.vrmUrl);
+
+  if (isVRM) {
+    const isFemale =
+      avatarConfig.preset === 'avatar-vrm-female' ||
+      avatarConfig.gender === 'female' ||
+      Boolean(avatarConfig.vrmUrl?.toLowerCase().includes('female'));
+
+    const vrmUrl =
+      avatarConfig.vrmUrl ||
+      (isFemale ? '/avatars/female_avatar.vrm' : '/avatars/male_avatar.vrm');
+
+    return (
+      <VRMAvatarRenderer
+        url={vrmUrl}
+        isCurator={props.isCurator}
+        isSpeaking={props.isSpeaking}
+        animationState={props.animationState}
+        isMoving={props.isMoving}
+        gender={isFemale ? 'female' : 'male'}
+      />
+    );
+  }
+
+  return <ProceduralAvatarMesh {...props} avatarConfig={avatarConfig} />;
+}
+
+/**
+ * Modular 3D Avatar Mesh Renderer (Procedural)
  * Renders stylized 3D humanoid characters supporting custom presets, hair styles,
  * clothing geometries, colors, accessories, and speaking voice indicators.
  */
-export function AvatarMesh({
+function ProceduralAvatarMesh({
   avatarConfig = DEFAULT_AVATAR,
   loadout,
   isCurator = false,

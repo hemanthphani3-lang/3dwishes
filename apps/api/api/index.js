@@ -17785,16 +17785,26 @@ var AvatarConfigSchema = objectType({
   clothingPreset: stringType().min(1, "Clothing preset is required"),
   clothingColor: stringType().regex(/^#[0-9A-Fa-f]{6}$/, "Clothing color must be a valid hex color"),
   skinTone: stringType().regex(/^#[0-9A-Fa-f]{6}$/, "Skin tone must be a valid hex color"),
-  accessories: arrayType(stringType()).default([])
+  accessories: arrayType(stringType()).default([]),
+  vrmUrl: stringType().optional(),
+  gender: enumType(["male", "female"]).optional()
 });
 var StrictAvatarConfigSchema = objectType({
-  preset: enumType(["avatar-classic-curator", "avatar-minimal-visitor", "avatar-botanical-stroller"]),
+  preset: enumType([
+    "avatar-classic-curator",
+    "avatar-minimal-visitor",
+    "avatar-botanical-stroller",
+    "avatar-vrm-male",
+    "avatar-vrm-female"
+  ]),
   hairStyle: enumType(["parted-classic", "neat-short", "wavy-shoulder", "curated-bun", "relaxed-waves"]),
   hairColor: enumType(["#1A1816", "#2C2219", "#5D4037", "#8C6239", "#C8A97E", "#B0B0B0"]),
   clothingPreset: enumType(["tweed-jacket", "linen-cardigan", "tailored-overcoat", "gallery-tunic"]),
   clothingColor: enumType(["#263D33", "#46372A", "#8E7761", "#333333", "#8C2D2D", "#D5C7B5"]),
   skinTone: enumType(["#FCE4D4", "#F4D0B4", "#E4B382", "#D2A679", "#8D5524", "#523218"]),
-  accessories: arrayType(enumType(["spectacles-gold", "satchel-leather", "museum-lanyard", "silk-scarf"])).max(3, "Maximum 3 accessories allowed").default([])
+  accessories: arrayType(enumType(["spectacles-gold", "satchel-leather", "museum-lanyard", "silk-scarf"])).max(3, "Maximum 3 accessories allowed").default([]),
+  vrmUrl: stringType().optional(),
+  gender: enumType(["male", "female"]).optional()
 });
 var PasswordSchema = stringType().min(8, "Password must be at least 8 characters").max(128, "Password too long").regex(/[A-Z]/, "Password must contain at least one uppercase letter").regex(/[a-z]/, "Password must contain at least one lowercase letter").regex(/[0-9]/, "Password must contain at least one number");
 var RegisterUserSchema = objectType({

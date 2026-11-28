@@ -16,6 +16,8 @@ export interface AvatarConfig {
   clothingColor: string;
   skinTone: string;
   accessories?: string[];
+  vrmUrl?: string;
+  gender?: 'male' | 'female';
 }
 
 export interface Profile {

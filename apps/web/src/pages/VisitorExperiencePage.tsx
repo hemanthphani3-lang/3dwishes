@@ -324,10 +324,12 @@ export function VisitorExperiencePage() {
             {/* Architectural shell */}
             <MemoryMuseumShell />
 
-            {/* First-person player controller */}
+            {/* First-person / third-person player controller */}
             <PlayerController
               spawnPosition={sceneData.spawn.position}
               spawnRotation={sceneData.spawn.rotation}
+              avatarConfig={effectiveAvatarConfig}
+              isCurator={Boolean(session?.user?.id && creator.id === session.user.id)}
               onMovementChange={sendMovement}
             />
             <InteractionRaycaster />

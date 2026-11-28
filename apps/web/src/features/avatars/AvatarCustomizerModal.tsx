@@ -165,21 +165,51 @@ export function AvatarCustomizerModal({
               <div className="space-y-4">
                 <div>
                   <label className="block font-semibold text-neutral-800 mb-2">Base Persona</label>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    {APPROVED_AVATAR_OPTIONS.presets.map((preset) => (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => setConfig({ ...config, preset: preset.id })}
-                        className={`p-3 rounded-xl border text-left font-medium transition-all ${
-                          config.preset === preset.id
-                            ? 'bg-neutral-900 text-white border-neutral-900 shadow-sm'
-                            : 'bg-ivory-50 text-neutral-700 border-ivory-300 hover:border-ivory-400'
-                        }`}
-                      >
-                        <div className="font-semibold text-xs">{preset.label}</div>
-                      </button>
-                    ))}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+                    {APPROVED_AVATAR_OPTIONS.presets.map((preset) => {
+                      const isVRM = preset.id === 'avatar-vrm-male' || preset.id === 'avatar-vrm-female';
+                      const active = config.preset === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() =>
+                            setConfig({
+                              ...config,
+                              preset: preset.id,
+                              vrmUrl:
+                                preset.id === 'avatar-vrm-female'
+                                  ? '/avatars/female_avatar.vrm'
+                                  : preset.id === 'avatar-vrm-male'
+                                    ? '/avatars/male_avatar.vrm'
+                                    : undefined,
+                              gender:
+                                preset.id === 'avatar-vrm-female'
+                                  ? 'female'
+                                  : preset.id === 'avatar-vrm-male'
+                                    ? 'male'
+                                    : undefined,
+                            })
+                          }
+                          className={`p-3 rounded-xl border text-left font-medium transition-all flex items-center justify-between ${
+                            active
+                              ? 'bg-neutral-900 text-white border-neutral-900 shadow-sm'
+                              : 'bg-ivory-50 text-neutral-700 border-ivory-300 hover:border-ivory-400'
+                          }`}
+                        >
+                          <div className="font-semibold text-xs">{preset.label}</div>
+                          {isVRM && (
+                            <span
+                              className={`text-[9px] uppercase px-1.5 py-0.5 rounded font-bold ${
+                                active ? 'bg-amber-400 text-black' : 'bg-amber-100 text-amber-800'
+                              }`}
+                            >
+                              VRM
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 

@@ -80,22 +80,49 @@ export function AvatarPresetEditor({ value, onChange }: AvatarPresetEditorProps)
           <label className="block text-sm font-medium text-charcoal-800 mb-2">
             Character Preset
           </label>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
             {APPROVED_AVATAR_OPTIONS.presets.map((preset) => {
               const active = value.preset === preset.id;
+              const isVRM = preset.id === 'avatar-vrm-male' || preset.id === 'avatar-vrm-female';
               return (
                 <button
                   key={preset.id}
                   type="button"
-                  onClick={() => onChange({ ...value, preset: preset.id })}
+                  onClick={() =>
+                    onChange({
+                      ...value,
+                      preset: preset.id,
+                      vrmUrl:
+                        preset.id === 'avatar-vrm-female'
+                          ? '/avatars/female_avatar.vrm'
+                          : preset.id === 'avatar-vrm-male'
+                            ? '/avatars/male_avatar.vrm'
+                            : undefined,
+                      gender:
+                        preset.id === 'avatar-vrm-female'
+                          ? 'female'
+                          : preset.id === 'avatar-vrm-male'
+                            ? 'male'
+                            : undefined,
+                    })
+                  }
                   className={[
-                    'px-3 py-2.5 rounded-lg border text-left text-xs font-medium transition-all',
+                    'px-3 py-2.5 rounded-lg border text-left text-xs font-medium transition-all flex items-center justify-between',
                     active
                       ? 'bg-charcoal-900 text-ivory-50 border-charcoal-900 shadow-soft'
                       : 'bg-ivory-50 text-charcoal-800 border-ivory-300 hover:border-ivory-500',
                   ].join(' ')}
                 >
-                  {preset.label}
+                  <span>{preset.label}</span>
+                  {isVRM && (
+                    <span
+                      className={`text-[9px] uppercase px-1.5 py-0.5 rounded font-bold ${
+                        active ? 'bg-amber-400 text-black' : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      VRM
+                    </span>
+                  )}
                 </button>
               );
             })}

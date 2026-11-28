@@ -156,4 +156,27 @@ describe('M1 Design System UI & Avatar Components', () => {
       expect.objectContaining({ preset: 'avatar-botanical-stroller' })
     );
   });
+
+  it('selects VRM male and female avatar presets in AvatarPresetEditor', () => {
+    const onChange = vi.fn();
+    render(<AvatarPresetEditor value={DEFAULT_AVATAR_CONFIG} onChange={onChange} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /vrm male/i }));
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        preset: 'avatar-vrm-male',
+        vrmUrl: '/avatars/male_avatar.vrm',
+        gender: 'male',
+      })
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /vrm female/i }));
+    expect(onChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        preset: 'avatar-vrm-female',
+        vrmUrl: '/avatars/female_avatar.vrm',
+        gender: 'female',
+      })
+    );
+  });
 });

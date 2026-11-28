@@ -11,6 +11,8 @@ export const APPROVED_AVATAR_OPTIONS = {
     { id: 'avatar-classic-curator', label: 'Museum Curator' },
     { id: 'avatar-minimal-visitor', label: 'Modern Visitor' },
     { id: 'avatar-botanical-stroller', label: 'Botanical Explorer' },
+    { id: 'avatar-vrm-male', label: 'VRM Male' },
+    { id: 'avatar-vrm-female', label: 'VRM Female' },
   ],
   hairStyles: [
     { id: 'parted-classic', label: 'Classic Part' },
@@ -54,10 +56,18 @@ export const AvatarConfigSchema = z.object({
   clothingColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Clothing color must be a valid hex color'),
   skinTone: z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Skin tone must be a valid hex color'),
   accessories: z.array(z.string()).default([]),
+  vrmUrl: z.string().optional(),
+  gender: z.enum(['male', 'female']).optional(),
 });
 
 export const StrictAvatarConfigSchema = z.object({
-  preset: z.enum(['avatar-classic-curator', 'avatar-minimal-visitor', 'avatar-botanical-stroller']),
+  preset: z.enum([
+    'avatar-classic-curator',
+    'avatar-minimal-visitor',
+    'avatar-botanical-stroller',
+    'avatar-vrm-male',
+    'avatar-vrm-female',
+  ]),
   hairStyle: z.enum(['parted-classic', 'neat-short', 'wavy-shoulder', 'curated-bun', 'relaxed-waves']),
   hairColor: z.enum(['#1A1816', '#2C2219', '#5D4037', '#8C6239', '#C8A97E', '#B0B0B0']),
   clothingPreset: z.enum(['tweed-jacket', 'linen-cardigan', 'tailored-overcoat', 'gallery-tunic']),
@@ -67,6 +77,8 @@ export const StrictAvatarConfigSchema = z.object({
     .array(z.enum(['spectacles-gold', 'satchel-leather', 'museum-lanyard', 'silk-scarf']))
     .max(3, 'Maximum 3 accessories allowed')
     .default([]),
+  vrmUrl: z.string().optional(),
+  gender: z.enum(['male', 'female']).optional(),
 });
 
 export const PasswordSchema = z
