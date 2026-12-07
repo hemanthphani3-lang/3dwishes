@@ -183,6 +183,23 @@ export function CreatorStudioPage() {
           })
         );
 
+        // Strip large inline base64 dataUrls when persistent assetUrl/audioUrl exists to stay under 4.5MB serverless limit
+        const sanitizedScene = {
+          ...sceneToSave,
+          objects: sceneToSave.objects.map((obj) => {
+            const c = obj.content as Record<string, any> | undefined;
+            if (!c) return obj;
+            const nextContent = { ...c };
+            if ((nextContent.assetUrl || nextContent.imageUrl) && typeof nextContent.dataUrl === 'string' && nextContent.dataUrl.length > 100_000) {
+              delete nextContent.dataUrl;
+            }
+            if (nextContent.audioUrl && typeof nextContent.audioDataUrl === 'string' && nextContent.audioDataUrl.length > 100_000) {
+              delete nextContent.audioDataUrl;
+            }
+            return { ...obj, content: nextContent };
+          }),
+        };
+
         const res = await fetch(`/api/v1/experiences/${experienceId}/draft`, {
           method: 'PUT',
           headers: {
@@ -190,7 +207,7 @@ export function CreatorStudioPage() {
             Authorization: `Bearer ${session.access_token}`,
           },
           body: JSON.stringify({
-            sceneData: sceneToSave,
+            sceneData: sanitizedScene,
           }),
         });
 
