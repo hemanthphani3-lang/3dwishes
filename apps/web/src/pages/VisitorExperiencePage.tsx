@@ -142,15 +142,7 @@ export function VisitorExperiencePage() {
     profile?.avatarConfig ||
     session?.user?.user_metadata?.avatar_config;
 
-  // Proactively preload VRM avatar models so persona switching is instantaneous
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const timer = setTimeout(() => {
-      preloadVRM('/avatars/male_avatar.vrm').catch(() => {});
-      preloadVRM('/avatars/female_avatar.vrm').catch(() => {});
-    }, 1000);
-    return () => clearTimeout(timer);
-  }, []);
+  // VRM models are loaded on-demand by VRMAvatarRenderer and cached in memory
 
   const [mutedSessionIds, setMutedSessionIds] = useState<Set<string>>(new Set());
   const handleToggleMutePlayer = (sessionId: string) => {
