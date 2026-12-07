@@ -187,7 +187,10 @@ export function PropertiesInspector() {
       formData.append('file', file, filename);
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 15000);
+      const timeoutId = setTimeout(
+        () => controller.abort(new Error('Upload timed out. Please try a smaller file or check your connection.')),
+        45000
+      );
 
       const res = await fetch(`/api/v1/experiences/${experienceId}/assets/upload`, {
         method: 'POST',

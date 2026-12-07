@@ -383,16 +383,27 @@ assetRoutes.post('/:experienceId/assets/upload', async (c) => {
     console.warn('[Assets] Local disk write skipped (ephemeral/read-only environment):', fsErr);
   }
 
-  // 3b. Attempt remote Supabase Storage upload, falling back to local raw URL
+  // 3b. Attempt remote Supabase Storage upload (with 5s timeout), falling back to local raw URL
   let finalStoragePath = storagePath;
   let finalPublicUrl = `/api/v1/experiences/${experienceId}/assets/${assetUuid}/raw`;
 
-  const { error: uploadErr } = await supabase.storage
-    .from(bucketName)
-    .upload(storagePath, buffer, {
-      contentType: mimeType,
-      upsert: true,
-    });
+  let uploadErr: { message: string } | null = null;
+  try {
+    const uploadResult = await Promise.race([
+      supabase.storage
+        .from(bucketName)
+        .upload(storagePath, buffer, {
+          contentType: mimeType,
+          upsert: true,
+        }),
+      new Promise<{ error: { message: string } }>((resolve) =>
+        setTimeout(() => resolve({ error: { message: 'Supabase storage upload timed out after 5s' } }), 5000)
+      ),
+    ]);
+    uploadErr = uploadResult.error;
+  } catch (e: any) {
+    uploadErr = { message: e?.message || 'Storage upload failed' };
+  }
 
   if (!uploadErr) {
     const { data: { publicUrl: sbUrl } } = supabase.storage.from(bucketName).getPublicUrl(storagePath);
