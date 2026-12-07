@@ -22,7 +22,9 @@ const handler: any = (req: any, res?: any) => {
 };
 
 Object.assign(handler, app);
-handler.fetch = app.fetch.bind(app);
+if (process.env.VERCEL) {
+  handler.fetch = app.fetch.bind(app);
+}
 
 export default handler;
 
