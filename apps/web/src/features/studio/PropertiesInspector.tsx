@@ -186,13 +186,17 @@ export function PropertiesInspector() {
       const formData = new FormData();
       formData.append('file', file, filename);
 
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 15000);
+
       const res = await fetch(`/api/v1/experiences/${experienceId}/assets/upload`, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${session.access_token}`,
         },
         body: formData,
-      });
+        signal: controller.signal,
+      }).finally(() => clearTimeout(timeoutId));
 
       const json = await res.json().catch(() => null);
 

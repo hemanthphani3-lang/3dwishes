@@ -40,6 +40,7 @@ import { PerformanceMonitor } from '../features/viewport/PerformanceMonitor';
 import { TouchControlsOverlay } from '../features/viewport/TouchControlsOverlay';
 import { OrientationPromptOverlay } from '../features/viewport/OrientationPromptOverlay';
 import { LightingRig } from '../features/templates/LightingRig';
+import { MuseumMusicPlayer } from '../features/audio/MuseumMusicPlayer';
 
 interface PublicExperienceData {
   experience: {
@@ -399,6 +400,9 @@ export function VisitorExperiencePage() {
           </Physics>
         </Suspense>
       </Canvas>
+
+      {/* Ambient Museum Music Player (MP3 or YouTube) */}
+      <MuseumMusicPlayer environment={sceneData.environment} isMuted={isAudioMuted} />
 
       {/* Visitor Header HUD */}
       <header className="absolute top-0 inset-x-0 p-4 pointer-events-none flex items-center justify-between z-20">

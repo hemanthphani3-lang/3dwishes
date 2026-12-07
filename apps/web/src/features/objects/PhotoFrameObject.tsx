@@ -1,6 +1,7 @@
 import { useMemo, useState, useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
+import { Html } from '@react-three/drei';
 import { RigidBody } from '@react-three/rapier';
 import type { SceneObject, PhotoFrameContent } from '@experience-platform/scene-schema';
 import { useStudioStore } from '../studio/useStudioStore';
@@ -664,17 +665,139 @@ export function PhotoFrameObject({ object, experienceId: propExpId, selected, on
           </group>
         )}
 
-        {/* Selection Outline Box */}
+        {/* Selection Outline Box & Direct Dimension Controls */}
         {selected && (
-          <mesh position={[0, 0, 0]}>
-            <boxGeometry args={[totalWidth + 0.05, totalHeight + 0.05, 0.12]} />
-            <meshBasicMaterial
-              color="#D4AF37"
-              wireframe
-              transparent
-              opacity={0.8}
-            />
-          </mesh>
+          <>
+            <mesh position={[0, 0, 0]}>
+              <boxGeometry args={[totalWidth + 0.05, totalHeight + 0.05, 0.12]} />
+              <meshBasicMaterial
+                color="#D4AF37"
+                wireframe
+                transparent
+                opacity={0.8}
+              />
+            </mesh>
+
+            <Html
+              position={[0, totalHeight / 2 + 0.32, 0.1]}
+              center
+              zIndexRange={[50, 0]}
+              style={{ pointerEvents: 'auto' }}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
+                className="bg-neutral-900/95 backdrop-blur-md text-white px-3 py-2 rounded-xl shadow-2xl border border-amber-500/40 flex flex-col gap-1.5 min-w-[230px] select-none"
+              >
+                <div className="flex items-center justify-between text-[10px] font-semibold text-amber-300 uppercase tracking-wider">
+                  <span>Frame Dimensions</span>
+                  <span className="font-mono text-neutral-300">
+                    {(totalWidth * scale[0]).toFixed(2)}m × {(totalHeight * scale[1]).toFixed(2)}m
+                  </span>
+                </div>
+
+                {/* Aspect Ratio Presets */}
+                <div className="flex items-center gap-1">
+                  {[
+                    { label: '1:1', value: 1 },
+                    { label: '4:3', value: 4 / 3 },
+                    { label: '3:4', value: 3 / 4 },
+                    { label: '16:9', value: 16 / 9 },
+                    { label: '9:16', value: 9 / 16 },
+                  ].map((preset) => {
+                    const isActive = Math.abs(ratio - preset.value) < 0.05;
+                    return (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() =>
+                          useStudioStore.getState().updateObjectContent(object.id, {
+                            aspectRatio: preset.value,
+                          })
+                        }
+                        className={`flex-1 py-1 px-1.5 rounded-md text-[10px] font-bold transition-colors cursor-pointer ${
+                          isActive
+                            ? 'bg-amber-500 text-neutral-950'
+                            : 'bg-neutral-800 text-neutral-300 hover:bg-neutral-700'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Width & Height Scale Controls */}
+                <div className="grid grid-cols-2 gap-2 pt-0.5">
+                  <div className="flex items-center justify-between bg-neutral-800/90 rounded-lg px-2 py-1">
+                    <span className="text-[10px] font-bold text-neutral-400">W</span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          useStudioStore.getState().updateObjectTransform(
+                            object.id,
+                            { scale: [Math.max(0.3, Math.round((scale[0] - 0.1) * 10) / 10), scale[1], scale[2]] },
+                            true
+                          )
+                        }
+                        className="w-5 h-5 rounded bg-neutral-700 hover:bg-neutral-600 text-xs font-bold flex items-center justify-center cursor-pointer"
+                      >
+                        -
+                      </button>
+                      <span className="text-[11px] font-mono w-7 text-center">{scale[0].toFixed(1)}</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          useStudioStore.getState().updateObjectTransform(
+                            object.id,
+                            { scale: [Math.min(4.0, Math.round((scale[0] + 0.1) * 10) / 10), scale[1], scale[2]] },
+                            true
+                          )
+                        }
+                        className="w-5 h-5 rounded bg-neutral-700 hover:bg-neutral-600 text-xs font-bold flex items-center justify-center cursor-pointer"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between bg-neutral-800/90 rounded-lg px-2 py-1">
+                    <span className="text-[10px] font-bold text-neutral-400">H</span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          useStudioStore.getState().updateObjectTransform(
+                            object.id,
+                            { scale: [scale[0], Math.max(0.3, Math.round((scale[1] - 0.1) * 10) / 10), scale[2]] },
+                            true
+                          )
+                        }
+                        className="w-5 h-5 rounded bg-neutral-700 hover:bg-neutral-600 text-xs font-bold flex items-center justify-center cursor-pointer"
+                      >
+                        -
+                      </button>
+                      <span className="text-[11px] font-mono w-7 text-center">{scale[1].toFixed(1)}</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          useStudioStore.getState().updateObjectTransform(
+                            object.id,
+                            { scale: [scale[0], Math.min(4.0, Math.round((scale[1] + 0.1) * 10) / 10), scale[2]] },
+                            true
+                          )
+                        }
+                        className="w-5 h-5 rounded bg-neutral-700 hover:bg-neutral-600 text-xs font-bold flex items-center justify-center cursor-pointer"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </Html>
+          </>
         )}
       </group>
     </RigidBody>

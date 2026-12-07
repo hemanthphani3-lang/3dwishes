@@ -39,6 +39,10 @@ export const EnvironmentConfigSchema = z.object({
   background: BackgroundPresetSchema.default('warm-ivory'),
   musicEnabled: z.boolean().default(false),
   musicAssetId: z.string().optional(),
+  musicSourceType: z.enum(['mp3', 'youtube']).optional(),
+  musicUrl: z.string().optional(),
+  musicDataUrl: z.string().optional(),
+  musicTitle: z.string().optional(),
   ambientVolume: z.number().min(0).max(1).default(0.5),
 });
 export type EnvironmentConfig = z.infer<typeof EnvironmentConfigSchema>;
