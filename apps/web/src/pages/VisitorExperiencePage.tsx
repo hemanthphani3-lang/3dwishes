@@ -34,7 +34,6 @@ import { useMultiplayerClient } from '../features/multiplayer/useMultiplayerClie
 import { RemotePlayerAvatar } from '../features/multiplayer/RemotePlayerAvatar';
 import { MultiplayerChatDrawer } from '../features/multiplayer/MultiplayerChatDrawer';
 import { AvatarCustomizerModal } from '../features/avatars/AvatarCustomizerModal';
-import { preloadVRM } from '../features/avatars/VRMAvatarRenderer';
 import { useProximityVoice } from '../features/voice/useProximityVoice';
 import { PerformanceMonitor } from '../features/viewport/PerformanceMonitor';
 import { TouchControlsOverlay } from '../features/viewport/TouchControlsOverlay';

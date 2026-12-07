@@ -18138,6 +18138,10 @@ var EnvironmentConfigSchema = objectType({
   background: BackgroundPresetSchema.default("warm-ivory"),
   musicEnabled: booleanType().default(false),
   musicAssetId: stringType().optional(),
+  musicSourceType: enumType(["mp3", "youtube"]).optional(),
+  musicUrl: stringType().optional(),
+  musicDataUrl: stringType().optional(),
+  musicTitle: stringType().optional(),
   ambientVolume: numberType().min(0).max(1).default(0.5)
 });
 var SpawnConfigSchema = objectType({
@@ -19009,9 +19013,6 @@ assetRoutes.post("/:experienceId/assets/upload", async (c) => {
       }
     }, 400);
   }
-  if (fileSize > 100 * 1024 * 1024) {
-    return c.json({ success: false, error: { code: "FILE_TOO_LARGE", message: "File size cannot exceed 100MB" } }, 400);
-  }
   const isAudio = SupportedAudioMimeTypes.includes(mimeType);
   const isVideo = SupportedVideoMimeTypes.includes(mimeType);
   const assetType = isAudio ? "audio" : "image";
@@ -19034,10 +19035,19 @@ assetRoutes.post("/:experienceId/assets/upload", async (c) => {
   }
   let finalStoragePath = storagePath;
   let finalPublicUrl = `/api/v1/experiences/${experienceId}/assets/${assetUuid}/raw`;
-  const { error: uploadErr } = await supabase.storage.from(bucketName).upload(storagePath, buffer, {
-    contentType: mimeType,
-    upsert: true
-  });
+  let uploadErr = null;
+  try {
+    const uploadResult = await Promise.race([
+      supabase.storage.from(bucketName).upload(storagePath, buffer, {
+        contentType: mimeType,
+        upsert: true
+      }),
+      new Promise((resolve) => setTimeout(() => resolve({ error: { message: "Supabase storage upload timed out after 5s" } }), 5000))
+    ]);
+    uploadErr = uploadResult.error;
+  } catch (e) {
+    uploadErr = { message: e?.message || "Storage upload failed" };
+  }
   if (!uploadErr) {
     const { data: { publicUrl: sbUrl } } = supabase.storage.from(bucketName).getPublicUrl(storagePath);
     if (sbUrl) {
