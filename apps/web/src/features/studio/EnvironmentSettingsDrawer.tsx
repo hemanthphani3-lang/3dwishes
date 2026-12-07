@@ -114,11 +114,6 @@ export function EnvironmentSettingsDrawer() {
     if (!file) return;
     setMusicError(null);
 
-    if (file.size > 15 * 1024 * 1024) {
-      setMusicError('Audio file must be smaller than 15 MB.');
-      return;
-    }
-
     const reader = new FileReader();
     reader.onload = () => {
       const result = typeof reader.result === 'string' ? reader.result : undefined;

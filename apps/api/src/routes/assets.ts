@@ -352,13 +352,6 @@ assetRoutes.post('/:experienceId/assets/upload', async (c) => {
     );
   }
 
-  if (fileSize > 100 * 1024 * 1024) {
-    return c.json(
-      { success: false, error: { code: 'FILE_TOO_LARGE', message: 'File size cannot exceed 100MB' } },
-      400
-    );
-  }
-
   const isAudio = (SupportedAudioMimeTypes as readonly string[]).includes(mimeType);
   const isVideo = (SupportedVideoMimeTypes as readonly string[]).includes(mimeType);
   const assetType: 'image' | 'audio' = isAudio ? 'audio' : 'image';
