@@ -96,7 +96,20 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       void loadSessionAndProfile(data.session);
     });
 
-    const { data: subscription } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const { data: subscription } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      const currentState = get();
+      if (
+        currentState.isInitialized &&
+        nextSession?.user?.id &&
+        currentState.user?.id === nextSession.user.id &&
+        (event === 'TOKEN_REFRESHED' || currentState.profile)
+      ) {
+        set({
+          session: nextSession,
+          user: nextSession.user,
+        });
+        return;
+      }
       void loadSessionAndProfile(nextSession);
     });
 
